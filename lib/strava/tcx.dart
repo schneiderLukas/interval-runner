@@ -38,7 +38,6 @@ String buildTcx(RunResult r) {
       ..writeln('        <DistanceMeters>${_num(lap.meters)}</DistanceMeters>')
       ..writeln(
           '        <Intensity>${resting ? 'Resting' : 'Active'}</Intensity>')
-      ..writeln('        <Calories>0</Calories>')
       ..writeln('        <TriggerMethod>Manual</TriggerMethod>')
       ..writeln('        <Track>');
 
