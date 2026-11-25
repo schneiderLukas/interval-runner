@@ -90,9 +90,12 @@ class Lap {
 }
 
 class TrackPoint {
-  const TrackPoint(this.sample, this.lapIndex);
+  const TrackPoint(this.sample, this.lapIndex, this.meters);
   final LocationSample sample;
   final int lapIndex;
+
+  /// Counted run distance (without pauses) at this point.
+  final double meters;
 }
 
 class RunResult {
@@ -105,6 +108,7 @@ class RunResult {
     required this.meters,
     required this.active,
     required this.usedGps,
+    this.pauses = const [],
   });
 
   final String workoutName;
@@ -115,6 +119,9 @@ class RunResult {
   final double meters;
   final Duration active;
   final bool usedGps;
+
+  /// Paused intervals (start, end); not running time.
+  final List<(DateTime, DateTime)> pauses;
 
   double? get avgPace =>
       meters < 20 ? null : active.inMicroseconds / 1e6 / (meters / 1000);
@@ -189,6 +196,8 @@ class RunEngine {
 
   final List<Lap> laps = [];
   final List<TrackPoint> track = [];
+  final List<(DateTime, DateTime)> pauses = [];
+  DateTime? _pauseStart;
 
   LocationSample? _lastFix;
   double _rawMeters = 0; // all movement, also while paused
@@ -270,7 +279,18 @@ class RunEngine {
       if (standing && seg < max(3.0, s.accuracy)) {
         _window.add((s.time, _rawMeters));
         _trimWindow(s.time);
+        final wasRunning = _active;
         _advance(s.time, 0);
+        // Keep a point every 10 s while standing, so a rest lap on Strava
+        // spans its real duration.
+        final lastPoint = track.isEmpty ? null : track.last.sample.time;
+        if (useGps &&
+            wasRunning &&
+            state == RunState.running &&
+            (lastPoint == null ||
+                s.time.difference(lastPoint) >= const Duration(seconds: 10))) {
+          _addAnchorPoint(s.time);
+        }
         return;
       }
     }
@@ -278,8 +298,14 @@ class RunEngine {
     _rawMeters += seg;
     _window.add((s.time, _rawMeters));
     _trimWindow(s.time);
-    if (useGps) track.add(TrackPoint(s, laps.length));
+    final wasRunning = _active;
     _advance(s.time, (useGps && _active) ? seg : 0);
+    // No track points while paused: Strava then sees the pause as a gap.
+    if (useGps && wasRunning) {
+      // A fix that finished the workout belongs to the last lap.
+      final lap = state == RunState.finished ? laps.length - 1 : laps.length;
+      track.add(TrackPoint(s, lap, totalMeters));
+    }
   }
 
   void pause(DateTime now) {
@@ -288,12 +314,15 @@ class RunEngine {
     if (state != RunState.running) return;
     state = RunState.paused;
     autoPaused = false;
+    _pauseStart = now;
   }
 
   void resume(DateTime now) {
     if (state != RunState.paused) return;
     _cursor = now; // paused time is not counted
     state = RunState.running;
+    if (_pauseStart != null) pauses.add((_pauseStart!, now));
+    _pauseStart = null;
     autoPaused = false;
     _slowSince = null;
     // Standing time must not count towards pace: start the pace window over.
@@ -379,6 +408,7 @@ class RunEngine {
         meters: totalMeters,
         active: totalActive,
         usedGps: useGps,
+        pauses: List.unmodifiable(pauses),
       );
 
   // Internals --------------------------------------------------------------
@@ -458,7 +488,9 @@ class RunEngine {
     _countdownDone.clear();
     _outsideSince = null;
     _lastPaceWarning = null;
-    _events.add(StepStarted(index, current, index > 0 ? steps[index - 1] : null));
+    if (index > 0 && state == RunState.running) _addAnchorPoint(at);
+    _events
+        .add(StepStarted(index, current, index > 0 ? steps[index - 1] : null));
   }
 
   Lap _lapFor(DateTime end, {required bool skipped}) => Lap(
@@ -480,7 +512,29 @@ class RunEngine {
     }
   }
 
+  /// A track point at the last known position (no new distance), e.g. at a
+  /// lap boundary.
+  void _addAnchorPoint(DateTime at) {
+    final f = _lastFix;
+    if (!useGps || f == null) return;
+    if (track.isNotEmpty && at.isBefore(track.last.sample.time)) return;
+    track.add(TrackPoint(
+      LocationSample(
+          time: at,
+          lat: f.lat,
+          lon: f.lon,
+          accuracy: f.accuracy,
+          altitude: f.altitude),
+      laps.length,
+      totalMeters,
+    ));
+  }
+
   void _finish(DateTime at) {
+    if (_pauseStart != null) {
+      pauses.add((_pauseStart!, at));
+      _pauseStart = null;
+    }
     state = RunState.finished;
     endTime = at;
     _cursor = at;
@@ -491,8 +545,8 @@ class RunEngine {
     if (!autoPause || !useGps) return;
     final s = current.step;
     final allowed = s.type != StepType.rest && s.endKind != EndKind.manual;
-    final v = speed(now,
-        window: const Duration(seconds: 5), gapIsUnknown: true);
+    final v =
+        speed(now, window: const Duration(seconds: 5), gapIsUnknown: true);
     if (state == RunState.running && allowed) {
       if (v != null && v < autoPauseBelow) {
         _slowSince ??= now;

@@ -109,7 +109,8 @@ List<Cue> cuesFor(RunEvent e,
       final dist = r.usedGps ? '${spokenDistance(r.meters)} in ' : '';
       return [
         const Cue.beepGo(),
-        Cue.speak('Workout complete. $dist${spokenDuration(r.active.inSeconds)}.'),
+        Cue.speak(
+            'Workout complete. $dist${spokenDuration(r.active.inSeconds)}.'),
       ];
   }
 }

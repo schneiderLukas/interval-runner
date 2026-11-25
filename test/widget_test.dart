@@ -3,11 +3,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:interval_runner/data/settings.dart';
 import 'package:interval_runner/data/workout_repository.dart';
 import 'package:interval_runner/main.dart';
+import 'package:interval_runner/strava/strava_client.dart';
+import 'package:interval_runner/strava/upload_queue.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<WorkoutRepository> _freshRepo() async {
   SharedPreferences.setMockInitialValues({});
   return WorkoutRepository.open();
+}
+
+Future<IntervalRunnerApp> _app(WorkoutRepository repo) async {
+  final strava = StravaClient(store: MemoryCredentialStore());
+  return IntervalRunnerApp(
+    repo: repo,
+    settings: await AppSettings.open(),
+    strava: strava,
+    uploads: UploadQueue(store: MemoryPendingStore(), strava: strava),
+  );
 }
 
 void main() {
@@ -17,7 +29,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     final repo = await _freshRepo();
-    await tester.pumpWidget(IntervalRunnerApp(repo: repo, settings: await AppSettings.open()));
+    await tester.pumpWidget(await _app(repo));
     expect(find.text('No workouts yet'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('new-workout')));
@@ -49,7 +61,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     final repo = await _freshRepo();
-    await tester.pumpWidget(IntervalRunnerApp(repo: repo, settings: await AppSettings.open()));
+    await tester.pumpWidget(await _app(repo));
     await tester.tap(find.byKey(const Key('new-workout')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('new-empty')));
@@ -81,7 +93,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     final repo = await _freshRepo();
-    await tester.pumpWidget(IntervalRunnerApp(repo: repo, settings: await AppSettings.open()));
+    await tester.pumpWidget(await _app(repo));
     await tester.tap(find.byKey(const Key('new-workout')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('new-empty')));

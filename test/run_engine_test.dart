@@ -82,10 +82,12 @@ void main() {
 
   test('manual pause: time and distance stop counting', () {
     final e = RunEngine(workout: w([WorkoutStep.time(StepType.easy, 300)]));
-    drive(e, speed: (_) => 3, onSecond: (sec, now) {
-      if (sec == 50) e.pause(now);
-      if (sec == 80) e.resume(now);
-    });
+    drive(e,
+        speed: (_) => 3,
+        onSecond: (sec, now) {
+          if (sec == 50) e.pause(now);
+          if (sec == 80) e.resume(now);
+        });
     // 300 s of running take 330 s because of the 30 s pause.
     expect(e.endTime!.difference(t0).inSeconds, 330);
     expect(e.totalActive.inSeconds, 300);
@@ -143,8 +145,8 @@ void main() {
     expect(fastWarnings.first.tooFast, isTrue);
 
     final ok = RunEngine(workout: oneKm());
-    expect(drive(ok, speed: (_) => 1000 / 300).whereType<PaceWarning>(),
-        isEmpty);
+    expect(
+        drive(ok, speed: (_) => 1000 / 300).whereType<PaceWarning>(), isEmpty);
   });
 
   test('manual step waits for Next', () {
@@ -154,13 +156,15 @@ void main() {
         WorkoutStep.time(StepType.easy, 30),
       ]),
     );
-    drive(e, speed: (_) => 1, onSecond: (sec, now) {
-      if (sec == 100) {
-        expect(e.index, 0);
-        expect(e.currentEndsAutomatically, isFalse);
-        e.skip(now);
-      }
-    });
+    drive(e,
+        speed: (_) => 1,
+        onSecond: (sec, now) {
+          if (sec == 100) {
+            expect(e.index, 0);
+            expect(e.currentEndsAutomatically, isFalse);
+            e.skip(now);
+          }
+        });
     expect(e.laps[0].skipped, isTrue);
     expect(e.laps[0].active.inSeconds, 100);
     expect(e.laps[1].active.inSeconds, 30);
@@ -174,12 +178,14 @@ void main() {
       ]),
       useGps: false,
     );
-    drive(e, speed: (_) => 4, onSecond: (sec, now) {
-      if (sec == 200) {
-        expect(e.index, 0, reason: 'distance step must not end by itself');
-        e.skip(now);
-      }
-    });
+    drive(e,
+        speed: (_) => 4,
+        onSecond: (sec, now) {
+          if (sec == 200) {
+            expect(e.index, 0, reason: 'distance step must not end by itself');
+            e.skip(now);
+          }
+        });
     expect(e.state, RunState.finished);
     expect(e.totalMeters, 0);
     expect(e.track, isEmpty);
@@ -210,10 +216,13 @@ void main() {
   });
 
   test('ending early keeps a partial lap', () {
-    final e = RunEngine(workout: w([WorkoutStep.distance(StepType.easy, 5000)]));
-    final events = drive(e, speed: (_) => 3, onSecond: (sec, now) {
-      if (sec == 120) e.finish(now);
-    });
+    final e =
+        RunEngine(workout: w([WorkoutStep.distance(StepType.easy, 5000)]));
+    final events = drive(e,
+        speed: (_) => 3,
+        onSecond: (sec, now) {
+          if (sec == 120) e.finish(now);
+        });
     expect(events.whereType<WorkoutFinished>().length, 1);
     expect(e.laps.single.skipped, isTrue);
     // Last GPS fix before ending was at 119 s.
@@ -221,7 +230,8 @@ void main() {
   });
 
   test('whole 6 × 400 m template at target paces', () {
-    final workout = builtInTemplates.firstWhere((t) => t.title == '6 × 400 m').build();
+    final workout =
+        builtInTemplates.firstWhere((t) => t.title == '6 × 400 m').build();
     late RunEngine e;
     e = RunEngine(workout: workout);
     double speed(int _) {
@@ -233,8 +243,11 @@ void main() {
     final events = drive(e, speed: speed);
     expect(e.state, RunState.finished);
     expect(e.laps.length, 14);
-    expect(e.laps.where((l) => l.step.step.type == StepType.fast).every(
-        (l) => l.hitTarget == true), isTrue);
+    expect(
+        e.laps
+            .where((l) => l.step.step.type == StepType.fast)
+            .every((l) => l.hitTarget == true),
+        isTrue);
     expect(events.whereType<PaceWarning>(), isEmpty);
     final est = workout.estimate();
     expect(e.totalMeters, closeTo(est.meters, est.meters * 0.01));
@@ -243,7 +256,8 @@ void main() {
   // --- Fixes from the independent review -----------------------------------
 
   test('cached fix from before the start adds no phantom distance', () {
-    final e = RunEngine(workout: w([WorkoutStep.distance(StepType.easy, 5000)]));
+    final e =
+        RunEngine(workout: w([WorkoutStep.distance(StepType.easy, 5000)]));
     e.start(t0);
     // iOS hands out a 10-minute-old position 800 m away first.
     final (oLat, oLon) = moveEast(48.2, 16.4, -800);

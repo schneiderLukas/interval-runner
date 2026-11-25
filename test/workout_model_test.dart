@@ -96,13 +96,11 @@ void main() {
           .build()
           .flatten();
       expect(flat.length, 1 + 6 * 2 + 1);
-      expect(describeStep(flat.first.step),
-          'Warm-up · 15:00 · 6:30–7:00 /km');
+      expect(describeStep(flat.first.step), 'Warm-up · 15:00 · 6:30–7:00 /km');
       expect(describeStep(flat[1].step), 'Fast · 400 m · 4:55–5:05 /km');
       expect(describeStep(flat[2].step), 'Jog · 200 m');
       expect(flat[11].repeatLabel, 'Rep 6/6');
-      expect(describeStep(flat.last.step),
-          'Cool-down · 10:00 · 6:30–7:00 /km');
+      expect(describeStep(flat.last.step), 'Cool-down · 10:00 · 6:30–7:00 /km');
     });
 
     test('race template ends with 6.8 km at 5:40', () {

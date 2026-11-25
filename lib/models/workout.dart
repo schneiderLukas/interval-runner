@@ -40,7 +40,9 @@ class PaceRange {
 
   @override
   bool operator ==(Object other) =>
-      other is PaceRange && other.fastest == fastest && other.slowest == slowest;
+      other is PaceRange &&
+      other.fastest == fastest &&
+      other.slowest == slowest;
 
   @override
   int get hashCode => Object.hash(fastest, slowest);
@@ -50,8 +52,7 @@ final _random = Random();
 int _idCounter = 0;
 
 /// Unique enough id for local use (no server involved).
-String newId() =>
-    '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}'
+String newId() => '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}'
     '${(_idCounter++).toRadixString(36)}'
     '${_random.nextInt(1 << 20).toRadixString(36)}';
 
@@ -260,8 +261,7 @@ class Workout {
   }
 
   /// True if any step needs GPS distance (not allowed in treadmill mode).
-  bool get needsGps =>
-      flatten().any((f) => f.step.endKind == EndKind.distance);
+  bool get needsGps => flatten().any((f) => f.step.endKind == EndKind.distance);
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -279,6 +279,5 @@ class Workout {
 
   /// Deep copy with fresh ids.
   Workout copyFresh({String? name}) => Workout(
-      name: name ?? this.name,
-      items: items.map((e) => e.copyFresh()).toList());
+      name: name ?? this.name, items: items.map((e) => e.copyFresh()).toList());
 }

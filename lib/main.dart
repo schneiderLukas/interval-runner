@@ -1,25 +1,75 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'dart:io';
 
 import 'data/settings.dart';
 import 'data/workout_repository.dart';
+import 'services.dart';
+import 'strava/strava_client.dart';
+import 'strava/upload_queue.dart';
 import 'ui/home_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final repo = await WorkoutRepository.open();
   final settings = await AppSettings.open();
+
+  // On the web (used only for testing) there is no keychain / file system.
+  final strava = StravaClient(
+      store: kIsWeb ? MemoryCredentialStore() : SecureCredentialStore());
+  await strava.load();
+  final PendingStore pending = kIsWeb
+      ? MemoryPendingStore()
+      : FilePendingStore(Directory(
+          '${(await getApplicationSupportDirectory()).path}/pending_uploads'));
+  final uploads = UploadQueue(store: pending, strava: strava);
+  await uploads.init();
+
   // The run screen is designed for portrait (SPEC 6).
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-  runApp(IntervalRunnerApp(repo: repo, settings: settings));
+  runApp(IntervalRunnerApp(
+      repo: repo, settings: settings, strava: strava, uploads: uploads));
 }
 
-class IntervalRunnerApp extends StatelessWidget {
-  const IntervalRunnerApp(
-      {super.key, required this.repo, required this.settings});
+class IntervalRunnerApp extends StatefulWidget {
+  const IntervalRunnerApp({
+    super.key,
+    required this.repo,
+    required this.settings,
+    required this.strava,
+    required this.uploads,
+  });
 
   final WorkoutRepository repo;
   final AppSettings settings;
+  final StravaClient strava;
+  final UploadQueue uploads;
+
+  @override
+  State<IntervalRunnerApp> createState() => _IntervalRunnerAppState();
+}
+
+class _IntervalRunnerAppState extends State<IntervalRunnerApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Back in the foreground (maybe with internet again): retry uploads.
+    if (state == AppLifecycleState.resumed) widget.uploads.processAll();
+  }
 
   ThemeData _theme(Brightness b) => ThemeData(
         colorScheme: ColorScheme.fromSeed(
@@ -29,13 +79,17 @@ class IntervalRunnerApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Interval Runner',
-      debugShowCheckedModeBanner: false,
-      theme: _theme(Brightness.light),
-      darkTheme: _theme(Brightness.dark),
-      themeMode: ThemeMode.system, // follows the iPhone setting (SPEC 6)
-      home: HomeScreen(repo: repo, settings: settings),
+    return Services(
+      strava: widget.strava,
+      uploads: widget.uploads,
+      child: MaterialApp(
+        title: 'Interval Runner',
+        debugShowCheckedModeBanner: false,
+        theme: _theme(Brightness.light),
+        darkTheme: _theme(Brightness.dark),
+        themeMode: ThemeMode.system, // follows the iPhone setting (SPEC 6)
+        home: HomeScreen(repo: widget.repo, settings: widget.settings),
+      ),
     );
   }
 }

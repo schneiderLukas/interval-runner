@@ -26,8 +26,8 @@ class WorkoutRepository extends ChangeNotifier {
     if (raw == null) return;
     try {
       final list = jsonDecode(raw) as List;
-      _workouts.addAll(
-          list.map((e) => Workout.fromJson(e as Map<String, dynamic>)));
+      _workouts
+          .addAll(list.map((e) => Workout.fromJson(e as Map<String, dynamic>)));
     } catch (e) {
       // Corrupt data should never crash the app; start empty but keep a copy.
       debugPrint('Could not read saved workouts: $e');

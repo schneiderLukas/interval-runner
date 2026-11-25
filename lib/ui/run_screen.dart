@@ -44,7 +44,10 @@ class _RunScreenState extends State<RunScreen> {
       final nav = Navigator.of(context);
       nav.popUntil((r) => r == runRoute);
       nav.pushReplacement(MaterialPageRoute(
-        builder: (_) => RunSummaryScreen(result: c.engine.result),
+        builder: (_) => RunSummaryScreen(
+            result: c.engine.result,
+            simulated: c.options.simulate,
+            savedRun: c.savedRun),
       ));
       return;
     }
@@ -213,7 +216,8 @@ class _RunScreenState extends State<RunScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Row(children: [
                   _Stat('Time', formatDuration(e.totalActiveAt(now).inSeconds)),
-                  if (e.useGps) _Stat('Distance', formatDistance(e.totalMeters)),
+                  if (e.useGps)
+                    _Stat('Distance', formatDistance(e.totalMeters)),
                 ]),
               ),
               const SizedBox(height: 12),
@@ -248,7 +252,8 @@ class _RunScreenState extends State<RunScreen> {
                       key: const Key('pause'),
                       style: FilledButton.styleFrom(
                         minimumSize: const Size.fromHeight(72),
-                        backgroundColor: paused ? const Color(0xFF30D158) : null,
+                        backgroundColor:
+                            paused ? const Color(0xFF30D158) : null,
                         textStyle: const TextStyle(
                             fontSize: 22, fontWeight: FontWeight.bold),
                       ),
@@ -280,7 +285,8 @@ class _RunScreenState extends State<RunScreen> {
     final s = e.current.step;
     if (s.value <= 0) return 0;
     return switch (s.endKind) {
-      EndKind.time => (e.stepActive.inMilliseconds / 1000 / s.value).clamp(0, 1),
+      EndKind.time =>
+        (e.stepActive.inMilliseconds / 1000 / s.value).clamp(0, 1),
       EndKind.distance =>
         e.useGps ? (e.stepMeters / s.value).clamp(0.0, 1.0) : 0,
       EndKind.manual => 0,

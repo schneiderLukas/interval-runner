@@ -81,7 +81,8 @@ class _EditorScreenState extends State<EditorScreen> {
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(SnackBar(
-            content: Text(item is RepeatBlock ? 'Repeat deleted' : 'Step deleted'),
+            content:
+                Text(item is RepeatBlock ? 'Repeat deleted' : 'Step deleted'),
             action: SnackBarAction(
               label: 'Undo',
               onPressed: () {
@@ -100,12 +101,16 @@ class _EditorScreenState extends State<EditorScreen> {
       key: Key('menu-${list[index].id}'),
       onSelected: (a) => _onAction(a, list, index),
       itemBuilder: (_) => [
-        if (isStep) const PopupMenuItem(value: _ItemAction.edit, child: Text('Edit')),
-        const PopupMenuItem(value: _ItemAction.duplicate, child: Text('Duplicate')),
+        if (isStep)
+          const PopupMenuItem(value: _ItemAction.edit, child: Text('Edit')),
+        const PopupMenuItem(
+            value: _ItemAction.duplicate, child: Text('Duplicate')),
         if (index > 0)
-          const PopupMenuItem(value: _ItemAction.moveUp, child: Text('Move up')),
+          const PopupMenuItem(
+              value: _ItemAction.moveUp, child: Text('Move up')),
         if (index < list.length - 1)
-          const PopupMenuItem(value: _ItemAction.moveDown, child: Text('Move down')),
+          const PopupMenuItem(
+              value: _ItemAction.moveDown, child: Text('Move down')),
         const PopupMenuItem(value: _ItemAction.delete, child: Text('Delete')),
       ],
     );

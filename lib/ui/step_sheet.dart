@@ -67,7 +67,8 @@ class _StepSheetState extends State<_StepSheet> {
       case EndKind.distance:
         final m = int.tryParse(_meters.text.trim());
         if (m == null || m <= 0 || m > 100000) {
-          return setState(() => _error = 'Enter a distance in meters, e.g. 400');
+          return setState(
+              () => _error = 'Enter a distance in meters, e.g. 400');
         }
         value = m;
       case EndKind.time:
@@ -83,9 +84,11 @@ class _StepSheetState extends State<_StepSheet> {
     PaceRange? pace;
     if (_paceOn && _endKind != EndKind.manual) {
       final a = parseMinSec(_paceFrom.text);
-      final b = parseMinSec(_paceTo.text.isEmpty ? _paceFrom.text : _paceTo.text);
+      final b =
+          parseMinSec(_paceTo.text.isEmpty ? _paceFrom.text : _paceTo.text);
       if (a == null || b == null || a <= 0 || b <= 0) {
-        return setState(() => _error = 'Enter the pace as m:ss per km, e.g. 4:55');
+        return setState(
+            () => _error = 'Enter the pace as m:ss per km, e.g. 4:55');
       }
       pace = PaceRange(a < b ? a : b, a < b ? b : a);
     }
@@ -187,7 +190,8 @@ class _StepSheetState extends State<_StepSheet> {
                 key: const Key('pace-switch'),
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Target pace'),
-                subtitle: const Text('Warns you if you are too fast or too slow'),
+                subtitle:
+                    const Text('Warns you if you are too fast or too slow'),
                 value: _paceOn,
                 onChanged: (v) => setState(() => _paceOn = v),
               ),

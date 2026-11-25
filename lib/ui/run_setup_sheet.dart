@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/settings.dart';
 import '../models/workout.dart';
 import '../run/run_controller.dart';
+import '../services.dart';
 import '../util/format.dart';
 import 'run_screen.dart';
 
@@ -22,10 +23,12 @@ Future<void> startRun(
     builder: (_) => _RunSetupSheet(workout: workout, settings: settings),
   );
   if (options == null || !context.mounted) return;
+  final uploads = Services.maybeOf(context)?.uploads;
   await Navigator.of(context).push(MaterialPageRoute(
     fullscreenDialog: true,
     builder: (_) => RunScreen(
-      controller: RunController(workout: workout, options: options),
+      controller:
+          RunController(workout: workout, options: options, uploads: uploads),
     ),
   ));
 }
@@ -77,9 +80,8 @@ class _RunSetupSheetState extends State<_RunSetupSheet> {
               subtitle: const Text(
                   'Pauses when you stand still (not during rest steps).'),
               value: _autoPause && !_treadmill,
-              onChanged: _treadmill
-                  ? null
-                  : (v) => setState(() => _autoPause = v),
+              onChanged:
+                  _treadmill ? null : (v) => setState(() => _autoPause = v),
             ),
             const SizedBox(height: 8),
             Text('Beep volume', style: Theme.of(context).textTheme.bodyLarge),
@@ -92,8 +94,7 @@ class _RunSetupSheetState extends State<_RunSetupSheet> {
                 ButtonSegment(value: BeepVolume.high, label: Text('High')),
               ],
               selected: {_beepVolume},
-              onSelectionChanged: (v) =>
-                  setState(() => _beepVolume = v.first),
+              onSelectionChanged: (v) => setState(() => _beepVolume = v.first),
             ),
             ExpansionTile(
               tilePadding: EdgeInsets.zero,

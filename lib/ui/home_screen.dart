@@ -5,8 +5,12 @@ import '../data/workout_repository.dart';
 import '../models/templates.dart';
 import '../models/workout.dart';
 import '../util/format.dart';
+import '../services.dart';
+import '../strava/upload_queue.dart';
 import 'editor_screen.dart';
 import 'run_setup_sheet.dart';
+import 'run_summary_screen.dart' show confirmDiscard;
+import 'settings_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.repo, required this.settings});
@@ -16,7 +20,8 @@ class HomeScreen extends StatelessWidget {
 
   void _open(BuildContext context, Workout w) {
     Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => EditorScreen(repo: repo, settings: settings, workout: w)));
+        builder: (_) =>
+            EditorScreen(repo: repo, settings: settings, workout: w)));
   }
 
   Future<void> _newWorkout(BuildContext context) async {
@@ -89,72 +94,184 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Interval Runner')),
+      appBar: AppBar(
+        title: const Text('Interval Runner'),
+        actions: [
+          if (Services.maybeOf(context) case final s?)
+            IconButton(
+              key: const Key('open-settings'),
+              tooltip: 'Settings',
+              icon: const Icon(Icons.settings),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => SettingsScreen(strava: s.strava))),
+            ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('new-workout'),
         onPressed: () => _newWorkout(context),
         icon: const Icon(Icons.add),
         label: const Text('New workout'),
       ),
-      body: ListenableBuilder(
-        listenable: repo,
-        builder: (context, _) {
-          final list = repo.workouts;
-          if (list.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.directions_run, size: 64),
-                  const SizedBox(height: 16),
-                  Text('No workouts yet',
-                      style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Start from one of your training-plan templates '
-                    'or build your own intervals.',
-                    textAlign: TextAlign.center,
-                  ),
-                ]),
-              ),
-            );
-          }
-          return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
-            itemCount: list.length,
-            itemBuilder: (context, i) {
-              final w = list[i];
-              final steps = w.flatten().length;
-              return Card(
-                key: Key('workout-${w.id}'),
-                child: ListTile(
-                  leading: IconButton.filledTonal(
-                    key: Key('start-${w.id}'),
-                    tooltip: 'Start',
-                    icon: const Icon(Icons.play_arrow),
-                    onPressed: () => startRun(context, w, settings),
-                  ),
-                  title: Text(w.name),
-                  subtitle: Text(steps == 0
-                      ? 'No steps yet'
-                      : '${describeEstimate(w.estimate())} · ${formatStepCount(steps)}'),
-                  onTap: () => _open(context, w),
-                  trailing: PopupMenuButton<String>(
-                    onSelected: (v) {
-                      if (v == 'duplicate') repo.duplicate(w);
-                      if (v == 'delete') _confirmDelete(context, w);
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
-                      PopupMenuItem(value: 'delete', child: Text('Delete')),
-                    ],
-                  ),
-                ),
-              );
-            },
-          );
-        },
-      ),
+      body: Column(children: [
+        const _UploadBanner(),
+        Expanded(child: _buildList(context)),
+      ]),
     );
   }
+
+  Widget _buildList(BuildContext context) {
+    return ListenableBuilder(
+      listenable: repo,
+      builder: (context, _) {
+        final list = repo.workouts;
+        if (list.isEmpty) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.directions_run, size: 64),
+                const SizedBox(height: 16),
+                Text('No workouts yet',
+                    style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 8),
+                const Text(
+                  'Start from one of your training-plan templates '
+                  'or build your own intervals.',
+                  textAlign: TextAlign.center,
+                ),
+              ]),
+            ),
+          );
+        }
+        return ListView.builder(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+          itemCount: list.length,
+          itemBuilder: (context, i) {
+            final w = list[i];
+            final steps = w.flatten().length;
+            return Card(
+              key: Key('workout-${w.id}'),
+              child: ListTile(
+                leading: IconButton.filledTonal(
+                  key: Key('start-${w.id}'),
+                  tooltip: 'Start',
+                  icon: const Icon(Icons.play_arrow),
+                  onPressed: () => startRun(context, w, settings),
+                ),
+                title: Text(w.name),
+                subtitle: Text(steps == 0
+                    ? 'No steps yet'
+                    : '${describeEstimate(w.estimate())} · ${formatStepCount(steps)}'),
+                onTap: () => _open(context, w),
+                trailing: PopupMenuButton<String>(
+                  onSelected: (v) {
+                    if (v == 'duplicate') repo.duplicate(w);
+                    if (v == 'delete') _confirmDelete(context, w);
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
+                    PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+/// "1 run waiting for Strava upload" with a button to act on it.
+class _UploadBanner extends StatelessWidget {
+  const _UploadBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final services = Services.maybeOf(context);
+    if (services == null) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: services.uploads,
+      builder: (context, _) {
+        final open = services.uploads.open;
+        if (open.isEmpty) return const SizedBox.shrink();
+        final busy = open.any((u) =>
+            u.state == UploadState.uploading ||
+            u.state == UploadState.processing);
+        final needsLogin = open.any((u) => u.state == UploadState.notConnected);
+        final n = open.length;
+        final text = busy
+            ? 'Uploading to Strava…'
+            : '$n run${n == 1 ? '' : 's'} waiting for Strava upload'
+                '${needsLogin ? ' (not connected)' : ''}';
+        return MaterialBanner(
+          key: const Key('upload-banner'),
+          leading: Icon(busy ? Icons.cloud_upload : Icons.cloud_queue),
+          content: Text(text),
+          actions: [
+            if (needsLogin)
+              TextButton(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => SettingsScreen(strava: services.strava))),
+                child: const Text('Connect'),
+              )
+            else
+              TextButton(
+                onPressed: busy ? null : services.uploads.retryAll,
+                child: const Text('Retry'),
+              ),
+            TextButton(
+              key: const Key('upload-details'),
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                showDragHandle: true,
+                builder: (_) => _PendingList(uploads: services.uploads),
+              ),
+              child: const Text('Details'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// The runs not on Strava yet, with their status and a way to delete one.
+class _PendingList extends StatelessWidget {
+  const _PendingList({required this.uploads});
+  final UploadQueue uploads;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: uploads,
+        builder: (context, _) {
+          final open = uploads.open;
+          if (open.isEmpty) {
+            return const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('All runs are on Strava.'),
+            );
+          }
+          return ListView(shrinkWrap: true, children: [
+            for (final u in open)
+              ListTile(
+                title: Text(u.name),
+                subtitle: Text([
+                  '${u.createdAt.day}.${u.createdAt.month}. '
+                      '${u.createdAt.hour}:${u.createdAt.minute.toString().padLeft(2, '0')}',
+                  if (u.message != null) u.message!,
+                ].join(' · ')),
+                trailing: u.uploadId == null && u.state != UploadState.uploading
+                    ? IconButton(
+                        tooltip: "Don't upload",
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () => confirmDiscard(context, uploads, u.id),
+                      )
+                    : null,
+              ),
+            const SizedBox(height: 16),
+          ]);
+        },
+      );
 }

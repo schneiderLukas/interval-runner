@@ -23,7 +23,6 @@ class AppSettings {
   /// Beep loudness 0..1 (speech is not affected). Default: low.
   double get beepVolume => _prefs.getDouble(_beepVolume) ?? BeepVolume.low;
   set beepVolume(double v) => _prefs.setDouble(_beepVolume, v);
-
 }
 
 /// The three beep volume levels offered in the start options.

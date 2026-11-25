@@ -24,12 +24,13 @@ void main() {
   });
 
   test('step announcements for 6 × 400 m', () {
-    final flat =
-        builtInTemplates.firstWhere((t) => t.title == '6 × 400 m').build().flatten();
-    List<Cue> start(int i) => cuesFor(
-        StepStarted(i, flat[i], i > 0 ? flat[i - 1] : null),
-        workoutName: '6 × 400 m',
-        useGps: true);
+    final flat = builtInTemplates
+        .firstWhere((t) => t.title == '6 × 400 m')
+        .build()
+        .flatten();
+    List<Cue> start(int i) =>
+        cuesFor(StepStarted(i, flat[i], i > 0 ? flat[i - 1] : null),
+            workoutName: '6 × 400 m', useGps: true);
 
     expect(start(0).first.kind, CueKind.beepGo);
     expect(spoken(start(0)),
@@ -70,7 +71,8 @@ void main() {
         spoken(cuesFor(PaceWarning(tooFast: true, pace: 280, target: target),
             workoutName: 'x', useGps: true)),
         'Slow down. Pace 4 40.');
-    expect(cuesFor(const Countdown(2), workoutName: 'x', useGps: true).single.kind,
+    expect(
+        cuesFor(const Countdown(2), workoutName: 'x', useGps: true).single.kind,
         CueKind.beep);
     expect(spoken(cuesFor(const AutoPaused(), workoutName: 'x', useGps: true)),
         'Paused.');
@@ -85,7 +87,9 @@ void main() {
       active: const Duration(minutes: 45, seconds: 12),
       usedGps: true,
     );
-    expect(spoken(cuesFor(WorkoutFinished(result), workoutName: 'x', useGps: true)),
+    expect(
+        spoken(
+            cuesFor(WorkoutFinished(result), workoutName: 'x', useGps: true)),
         'Workout complete. 7.3 kilometers in 45 minutes 12 seconds.');
   });
 }

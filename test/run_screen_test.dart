@@ -8,6 +8,8 @@ import 'package:interval_runner/run/cue_player.dart';
 import 'package:interval_runner/run/geo.dart';
 import 'package:interval_runner/run/run_controller.dart';
 import 'package:interval_runner/run/sources.dart';
+import 'package:interval_runner/strava/strava_client.dart';
+import 'package:interval_runner/strava/upload_queue.dart';
 import 'package:interval_runner/ui/run_screen.dart';
 
 /// GPS source the test feeds by hand.
@@ -46,7 +48,8 @@ void main() {
       tickInterval: const Duration(milliseconds: 100),
     );
 
-    await tester.pumpWidget(MaterialApp(home: RunScreen(controller: controller)));
+    await tester
+        .pumpWidget(MaterialApp(home: RunScreen(controller: controller)));
     await tester.pump();
     expect(find.text('FAST'), findsOneWidget);
     expect(find.text('Rep 1/2'), findsOneWidget);
@@ -107,7 +110,8 @@ void main() {
 
     final clock = ManualClock(DateTime(2026, 12, 1, 18));
     final controller = RunController(
-      workout: Workout(name: 'Short', items: [WorkoutStep.time(StepType.easy, 10)]),
+      workout:
+          Workout(name: 'Short', items: [WorkoutStep.time(StepType.easy, 10)]),
       options: const RunOptions(treadmill: true),
       clock: clock,
       location: FakeLocation(),
@@ -140,5 +144,39 @@ void main() {
     await tester.tap(find.byKey(const Key('summary-done')));
     await tester.pumpAndSettle();
     expect(find.text('open'), findsOneWidget); // back home, not a dead screen
+  });
+
+  testWidgets('finished run is saved for upload even without any screen',
+      (tester) async {
+    // Like a locked phone in a pocket: no summary screen gets built.
+    final strava = StravaClient(store: MemoryCredentialStore());
+    final uploads = UploadQueue(store: MemoryPendingStore(), strava: strava);
+    final clock = ManualClock(DateTime(2026, 12, 1, 18));
+    final gps = FakeLocation();
+    final controller = RunController(
+      workout: Workout(name: 'Pocket run', items: [
+        WorkoutStep.time(StepType.easy, 90),
+      ]),
+      options: const RunOptions(),
+      clock: clock,
+      location: gps,
+      cues: RecordingCuePlayer(),
+      tickInterval: const Duration(milliseconds: 100),
+      uploads: uploads,
+    );
+    await controller.start();
+    final runner = SimulatedRunner(speedFor: () => 3, wobble: 0);
+    for (var i = 0; i <= 95; i++) {
+      gps.add(runner.next(clock.now()));
+      clock.advance(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(controller.savedRun, isNotNull);
+    await tester.pump(const Duration(seconds: 1)); // let the save finish
+    expect(uploads.items.single.name, 'Pocket run');
+    // Not connected to Strava: the run waits on the phone.
+    expect(uploads.items.single.state, UploadState.notConnected);
+    controller.dispose();
+    uploads.dispose();
   });
 }

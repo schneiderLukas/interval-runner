@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/workout.dart';
+import '../strava/upload_queue.dart';
 import 'announcer.dart';
 import 'cue_player.dart';
 import 'geo.dart';
@@ -40,6 +41,7 @@ class RunController extends ChangeNotifier {
     LocationSource? location,
     CuePlayer? cues,
     Duration? tickInterval,
+    this.uploads,
   })  : engine = RunEngine(
           workout: workout,
           useGps: !options.treadmill,
@@ -62,6 +64,22 @@ class RunController extends ChangeNotifier {
   final RunEngine engine;
   final Clock clock;
   final CuePlayer cues;
+
+  /// Where finished runs go for the Strava upload (null in some tests).
+  final UploadQueue? uploads;
+
+  /// Set when the finished run was handed to [uploads]; completes once it is
+  /// safely stored on the phone (throws if saving failed).
+  Future<PendingUpload>? savedRun;
+
+  /// Runs shorter than this are not uploaded (accidental starts).
+  static const minUploadDuration = Duration(seconds: 60);
+
+  /// After finishing, GPS keeps the app awake at most this long so the
+  /// upload can complete with the screen locked.
+  static const uploadGrace = Duration(seconds: 60);
+
+  bool _finishHandled = false;
   late final LocationSource? _location;
   late final Duration _tickInterval;
 
@@ -125,9 +143,7 @@ class RunController extends ChangeNotifier {
           _sub = null;
           await loc.stop();
           if (_disposed) return;
-          error = e is LocationError
-              ? e.message
-              : 'Could not start GPS: $e';
+          error = e is LocationError ? e.message : 'Could not start GPS: $e';
           notifyListeners();
           return;
         }
@@ -178,11 +194,38 @@ class RunController extends ChangeNotifier {
   void _flush() {
     if (_disposed) return;
     for (final e in engine.takeEvents()) {
-      cues.play(cuesFor(e,
-          workoutName: engine.workoutName, useGps: engine.useGps));
+      cues.play(
+          cuesFor(e, workoutName: engine.workoutName, useGps: engine.useGps));
     }
-    if (engine.state == RunState.finished) _stopSources();
+    if (engine.state == RunState.finished && !_finishHandled) {
+      _finishHandled = true;
+      _ticker?.cancel();
+      _ticker = null;
+      _saveThenStop();
+    }
     notifyListeners();
+  }
+
+  /// Saves the finished run right away. This must not wait for the summary
+  /// screen: with the phone locked in a pocket, no screen is built until the
+  /// app is opened again, and iOS may end the app before that. GPS keeps the
+  /// app running until the run is stored (and briefly for the upload).
+  Future<void> _saveThenStop() async {
+    final q = uploads;
+    final r = engine.result;
+    if (q != null && !options.simulate && r.active >= minUploadDuration) {
+      final saved = savedRun = q.add(r);
+      try {
+        await saved;
+        final grace = Completer<void>();
+        final timer = Timer(uploadGrace, grace.complete);
+        await Future.any([q.processAll(), grace.future]);
+        timer.cancel();
+      } catch (e) {
+        debugPrint('Saving the run failed: $e');
+      }
+    }
+    _stopSources();
   }
 
   void _stopSources() {
@@ -196,7 +239,8 @@ class RunController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _stopSources();
+    // A finished run may still be saving; it stops GPS itself when done.
+    if (!_finishHandled) _stopSources();
     if (cues is DeviceCuePlayer) {
       // Let the final "Workout complete" finish speaking before releasing audio.
       Future<void>.delayed(const Duration(seconds: 8), cues.dispose);
