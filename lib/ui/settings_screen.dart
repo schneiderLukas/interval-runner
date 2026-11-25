@@ -2,16 +2,40 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../data/settings.dart';
 import '../strava/strava_client.dart';
+import '../strava/upload_queue.dart';
 
 const _stravaOrange = Color(0xFFFC4C02);
 
-class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.strava});
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({
+    super.key,
+    required this.strava,
+    required this.uploads,
+    required this.settings,
+  });
   final StravaClient strava;
+  final UploadQueue uploads;
+  final AppSettings settings;
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late bool _auto = widget.settings.stravaAutoUpload;
+
+  Future<void> _setAuto(bool v) async {
+    setState(() => _auto = v);
+    widget.settings.stravaAutoUpload = v;
+    await widget.uploads.modeChanged();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final strava = widget.strava;
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListenableBuilder(
@@ -19,12 +43,43 @@ class SettingsScreen extends StatelessWidget {
         builder: (context, _) => ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Text('Strava', style: Theme.of(context).textTheme.titleLarge),
+            Text('Strava', style: theme.textTheme.titleLarge),
             const SizedBox(height: 8),
-            if (strava.isConnected)
-              _Connected(strava: strava)
-            else
-              _Setup(strava: strava),
+            SegmentedButton<bool>(
+              key: const Key('strava-mode'),
+              segments: const [
+                ButtonSegment(
+                    value: false,
+                    icon: Icon(Icons.ios_share),
+                    label: Text('Export (free)')),
+                ButtonSegment(
+                    value: true,
+                    icon: Icon(Icons.sync),
+                    label: Text('Automatic')),
+              ],
+              selected: {_auto},
+              onSelectionChanged: (v) => _setAuto(v.first),
+            ),
+            const SizedBox(height: 12),
+            if (!_auto)
+              const Text(
+                'After each run you export the file and upload it on '
+                'strava.com/upload. Free, and every step becomes its own lap.\n\n'
+                'Automatic upload needs your own Strava API app, which Strava '
+                'only allows with a paid Strava subscription (since June 2026).',
+              )
+            else ...[
+              Text(
+                'Needs a Strava subscription: Strava only allows API apps for '
+                'subscribers (since June 2026).',
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              if (strava.isConnected)
+                _Connected(strava: strava)
+              else
+                _Setup(strava: strava),
+            ],
           ],
         ),
       ),

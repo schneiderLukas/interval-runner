@@ -102,15 +102,19 @@ starts an Apple Health workout session while running.
 - **No in-app history** (decided): Strava is the history. A run is kept on the
   phone only until it is uploaded successfully (so no run is lost when offline).
 
-### 4.2 Strava upload (decided)
-- Connect Strava once (login in browser); after that every run **uploads
-  automatically** when you finish it (decided). If offline, it retries later.
-- Upload includes GPS route, heart rate and **one lap per step**, so Strava's
-  lap table shows each interval.
-- Title like "8 × 400 m intervals".
-- ⚠ Strava limits a new API app to a few connected athletes until Strava
-  reviews it. For friends: either request a capacity increase, or each friend
-  uses their own Strava API app key.
+### 4.2 Getting runs onto Strava (decided, revised)
+Since June 2026 Strava only lets subscribers create API apps, so:
+- **Default: Export (free).** The summary offers "Export file" (iPhone share
+  menu, TCX with **one lap per step**, description copied) and a link to
+  strava.com/upload. The run stays on the phone until you tap "Uploaded".
+  The home screen lists runs not on Strava yet.
+- **Optional: Automatic** (Settings, needs a Strava subscription and an own
+  API app): uploads by itself, retries when offline, keychain storage.
+- Either way the run is saved the moment the workout ends (also with the
+  phone locked). Simulated runs and runs under 1 minute are not saved.
+- Apple Health is not a way to Strava: Strava only imports Apple's own
+  Workout app.
+- See docs/strava-setup.md.
 
 ## 5. Not in scope (for now)
 - Apple Watch app (not possible with Flutter alone).

@@ -6,6 +6,7 @@ import '../models/templates.dart';
 import '../models/workout.dart';
 import '../util/format.dart';
 import '../services.dart';
+import '../strava/export.dart';
 import '../strava/upload_queue.dart';
 import 'editor_screen.dart';
 import 'run_setup_sheet.dart';
@@ -103,7 +104,10 @@ class HomeScreen extends StatelessWidget {
               tooltip: 'Settings',
               icon: const Icon(Icons.settings),
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => SettingsScreen(strava: s.strava))),
+                  builder: (_) => SettingsScreen(
+                      strava: s.strava,
+                      uploads: s.uploads,
+                      settings: settings))),
             ),
         ],
       ),
@@ -114,7 +118,7 @@ class HomeScreen extends StatelessWidget {
         label: const Text('New workout'),
       ),
       body: Column(children: [
-        const _UploadBanner(),
+        _UploadBanner(settings: settings),
         Expanded(child: _buildList(context)),
       ]),
     );
@@ -185,7 +189,8 @@ class HomeScreen extends StatelessWidget {
 
 /// "1 run waiting for Strava upload" with a button to act on it.
 class _UploadBanner extends StatelessWidget {
-  const _UploadBanner();
+  const _UploadBanner({required this.settings});
+  final AppSettings settings;
 
   @override
   Widget build(BuildContext context) {
@@ -200,20 +205,29 @@ class _UploadBanner extends StatelessWidget {
             u.state == UploadState.uploading ||
             u.state == UploadState.processing);
         final needsLogin = open.any((u) => u.state == UploadState.notConnected);
+        final toExport = open.every((u) => u.state == UploadState.exportReady);
         final n = open.length;
+        final runs = '$n run${n == 1 ? '' : 's'}';
         final text = busy
             ? 'Uploading to Strava…'
-            : '$n run${n == 1 ? '' : 's'} waiting for Strava upload'
-                '${needsLogin ? ' (not connected)' : ''}';
+            : toExport
+                ? '$runs to put on Strava'
+                : '$runs waiting for Strava upload'
+                    '${needsLogin ? ' (not connected)' : ''}';
         return MaterialBanner(
           key: const Key('upload-banner'),
           leading: Icon(busy ? Icons.cloud_upload : Icons.cloud_queue),
           content: Text(text),
           actions: [
-            if (needsLogin)
+            if (toExport)
+              const SizedBox.shrink()
+            else if (needsLogin)
               TextButton(
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => SettingsScreen(strava: services.strava))),
+                    builder: (_) => SettingsScreen(
+                        strava: services.strava,
+                        uploads: services.uploads,
+                        settings: settings))),
                 child: const Text('Connect'),
               )
             else
@@ -262,13 +276,29 @@ class _PendingList extends StatelessWidget {
                       '${u.createdAt.hour}:${u.createdAt.minute.toString().padLeft(2, '0')}',
                   if (u.message != null) u.message!,
                 ].join(' · ')),
-                trailing: u.uploadId == null && u.state != UploadState.uploading
-                    ? IconButton(
-                        tooltip: "Don't upload",
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () => confirmDiscard(context, uploads, u.id),
-                      )
-                    : null,
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (u.state == UploadState.exportReady) ...[
+                    Builder(
+                      builder: (c) => IconButton(
+                        tooltip: 'Export file',
+                        icon: const Icon(Icons.ios_share),
+                        onPressed: () => RunExport.export(c, uploads, u),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Uploaded',
+                      icon: const Icon(Icons.check),
+                      onPressed: () =>
+                          RunExport.confirmUploaded(context, uploads, u.id),
+                    ),
+                  ],
+                  if (u.uploadId == null && u.state != UploadState.uploading)
+                    IconButton(
+                      tooltip: "Don't upload",
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => confirmDiscard(context, uploads, u.id),
+                    ),
+                ]),
               ),
             const SizedBox(height: 16),
           ]);

@@ -22,6 +22,10 @@ enum UploadState {
 
   /// No Strava login; uploads start once connected.
   notConnected,
+
+  /// Export mode (free): waiting for the user to export the file, upload it
+  /// on strava.com and tap "Uploaded".
+  exportReady,
 }
 
 /// A finished run waiting to be (or just) uploaded.
@@ -185,7 +189,8 @@ class UploadQueue extends ChangeNotifier {
     this.pollEvery = const Duration(seconds: 2),
     this.pollTimes = 15,
     this.retryEvery = const Duration(minutes: 2),
-  }) {
+    bool Function()? autoUpload,
+  }) : autoUpload = autoUpload ?? _always {
     strava.addListener(_onStravaChanged);
   }
 
@@ -194,6 +199,11 @@ class UploadQueue extends ChangeNotifier {
   final Duration pollEvery;
   final int pollTimes;
   final Duration retryEvery;
+
+  /// Whether runs go to Strava automatically (needs a Strava subscription).
+  /// When false, runs wait in [UploadState.exportReady].
+  final bool Function() autoUpload;
+  static bool _always() => true;
 
   final List<PendingUpload> _items = [];
   List<PendingUpload> get items => List.unmodifiable(_items);
@@ -269,6 +279,33 @@ class UploadQueue extends ChangeNotifier {
     await processAll();
   }
 
+  /// Call after switching between automatic upload and export.
+  Future<void> modeChanged() async {
+    final auto = autoUpload();
+    for (final u in _items) {
+      if (auto && u.state == UploadState.exportReady) {
+        u.state = UploadState.waiting;
+      }
+    }
+    _notify();
+    await processAll();
+  }
+
+  /// Export mode: the user uploaded the file on strava.com. The run is
+  /// removed from the phone (Strava is the history).
+  Future<void> markUploaded(String id) async {
+    final u = byId(id);
+    if (u == null) return;
+    u
+      ..state = UploadState.done
+      ..message = 'Uploaded by hand';
+    await store.delete(id);
+    _notify();
+  }
+
+  /// The TCX file of a waiting run (for exporting).
+  Future<String> tcxOf(String id) => store.readTcx(id);
+
   /// Deletes a run without uploading it.
   Future<void> discard(String id) async {
     _items.removeWhere((u) => u.id == id);
@@ -317,6 +354,11 @@ class UploadQueue extends ChangeNotifier {
   bool _gone(PendingUpload u) => _disposed || !_items.contains(u);
 
   Future<void> _process(PendingUpload u) async {
+    if (u.state == UploadState.exportReady && !autoUpload()) return;
+    if (!autoUpload() && u.uploadId == null) {
+      await _set(u, UploadState.exportReady, null);
+      return;
+    }
     if (!strava.isConnected) {
       await _set(u, UploadState.notConnected,
           'Connect Strava in Settings to upload this run.');

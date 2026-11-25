@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../run/run_controller.dart';
 import '../run/run_engine.dart';
 import '../services.dart';
+import '../strava/export.dart';
 import '../strava/strava_client.dart';
 import '../strava/upload_queue.dart';
 import '../util/format.dart';
@@ -188,6 +189,9 @@ class _UploadCard extends StatelessWidget {
         if (u == null) {
           return const _Info(Icons.delete_outline, 'Not uploaded (discarded).');
         }
+        if (u.state == UploadState.exportReady) {
+          return ExportCard(upload: u, uploads: services.uploads);
+        }
         final (icon, text) = switch (u.state) {
           UploadState.waiting => (
               Icons.cloud_queue,
@@ -198,7 +202,13 @@ class _UploadCard extends StatelessWidget {
               Icons.hourglass_top,
               u.message ?? 'Strava is processing…'
             ),
-          UploadState.done => (Icons.check_circle, 'Uploaded to Strava'),
+          UploadState.done => (
+              Icons.check_circle,
+              u.activityId == null
+                  ? 'Marked as uploaded to Strava'
+                  : 'Uploaded to Strava'
+            ),
+          UploadState.exportReady => (Icons.upload_file, 'Ready to export'),
           UploadState.failed => (
               Icons.error_outline,
               u.message ?? 'Upload failed'
@@ -298,4 +308,93 @@ Future<void> confirmDiscard(
     ),
   );
   if (ok == true) await uploads.discard(id);
+}
+
+/// Export mode (free): the steps to get the run onto Strava by hand.
+class ExportCard extends StatelessWidget {
+  const ExportCard({super.key, required this.upload, required this.uploads});
+  final PendingUpload upload;
+  final UploadQueue uploads;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    Widget step(String n, String text) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(
+                width: 22,
+                child: Text('$n.', style: theme.textTheme.bodyMedium)),
+            Expanded(child: Text(text, style: theme.textTheme.bodyMedium)),
+          ]),
+        );
+    return Card(
+      key: const Key('export-card'),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            const Icon(Icons.upload_file, color: _stravaOrange),
+            const SizedBox(width: 10),
+            Expanded(
+                child: Text('Put this run on Strava',
+                    key: const Key('upload-status'),
+                    style: theme.textTheme.titleMedium)),
+          ]),
+          const SizedBox(height: 8),
+          step(
+              '1',
+              'Export the file and choose "Save to Files" '
+                  '(or AirDrop it to your computer).'),
+          step(
+              '2',
+              'Open strava.com/upload and select the file. In Safari: '
+                  'tap "aA" → "Request Desktop Website" first.'),
+          step('3', 'Paste the description (copied when you export).'),
+          step('4', 'Tap "Uploaded" here once it is on Strava.'),
+          const SizedBox(height: 10),
+          Builder(
+            builder: (buttonContext) => FilledButton.icon(
+              key: const Key('export-file'),
+              style: FilledButton.styleFrom(
+                  backgroundColor: _stravaOrange,
+                  foregroundColor: Colors.white),
+              icon: const Icon(Icons.ios_share),
+              label: const Text('Export file'),
+              onPressed: () => RunExport.export(buttonContext, uploads, upload),
+            ),
+          ),
+          const SizedBox(height: 6),
+          OutlinedButton.icon(
+            key: const Key('open-strava-upload'),
+            icon: const Icon(Icons.open_in_new),
+            label: const Text('Open strava.com/upload'),
+            onPressed: RunExport.openUploadPage,
+          ),
+          const SizedBox(height: 6),
+          Row(children: [
+            Expanded(
+              child: FilledButton.tonalIcon(
+                key: const Key('mark-uploaded'),
+                icon: const Icon(Icons.check),
+                label: const Text('Uploaded'),
+                onPressed: () =>
+                    RunExport.confirmUploaded(context, uploads, upload.id),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              key: const Key('upload-discard'),
+              onPressed: () => confirmDiscard(context, uploads, upload.id),
+              child: const Text("Don't upload"),
+            ),
+          ]),
+          const SizedBox(height: 4),
+          Text('The run stays on this phone until you tap "Uploaded".',
+              style: theme.textTheme.bodySmall),
+        ]),
+      ),
+    );
+  }
 }

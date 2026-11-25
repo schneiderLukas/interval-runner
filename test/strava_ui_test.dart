@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:interval_runner/data/settings.dart';
+import 'package:interval_runner/strava/export.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:interval_runner/models/workout.dart';
 import 'package:interval_runner/run/run_engine.dart';
 import 'package:interval_runner/services.dart';
@@ -30,6 +34,11 @@ RunResult shortRun() => simulate(Workout(name: 'Quick 2 × 400', items: [
       ]),
     ]));
 
+Future<AppSettings> autoMode({bool auto = true}) async {
+  SharedPreferences.setMockInitialValues({'settings.stravaAutoUpload': auto});
+  return AppSettings.open();
+}
+
 void main() {
   testWidgets('settings: enter app, connect, see athlete, disconnect',
       (tester) async {
@@ -42,8 +51,11 @@ void main() {
           'intervalrunner://localhost?code=abc&scope=read,activity:write',
     );
     final uploads = UploadQueue(store: MemoryPendingStore(), strava: strava);
-    await tester
-        .pumpWidget(app(strava, uploads, SettingsScreen(strava: strava)));
+    await tester.pumpWidget(app(
+        strava,
+        uploads,
+        SettingsScreen(
+            strava: strava, uploads: uploads, settings: await autoMode())));
 
     expect(find.text('localhost'), findsOneWidget); // callback domain hint
     await tester.enterText(find.byKey(const Key('strava-client-id')), '12345');
@@ -68,8 +80,11 @@ void main() {
     phone(tester);
     final strava = StravaClient(store: MemoryCredentialStore());
     final uploads = UploadQueue(store: MemoryPendingStore(), strava: strava);
-    await tester
-        .pumpWidget(app(strava, uploads, SettingsScreen(strava: strava)));
+    await tester.pumpWidget(app(
+        strava,
+        uploads,
+        SettingsScreen(
+            strava: strava, uploads: uploads, settings: await autoMode())));
     await tester.enterText(find.byKey(const Key('strava-client-id')), 'abc');
     await tester.enterText(
         find.byKey(const Key('strava-client-secret')), secret);
@@ -125,4 +140,92 @@ void main() {
     expect(fake.uploadBodies, isEmpty);
     uploads.dispose();
   });
+
+  testWidgets('settings: export is the default, automatic needs a switch',
+      (tester) async {
+    phone(tester);
+    final strava = StravaClient(store: MemoryCredentialStore());
+    final settings = await autoMode(auto: false);
+    final uploads = UploadQueue(
+        store: MemoryPendingStore(),
+        strava: strava,
+        autoUpload: () => settings.stravaAutoUpload);
+    await tester.pumpWidget(app(strava, uploads,
+        SettingsScreen(strava: strava, uploads: uploads, settings: settings)));
+    expect(find.textContaining('strava.com/upload'), findsOneWidget);
+    expect(find.byKey(const Key('strava-connect')), findsNothing);
+
+    await tester.tap(find.text('Automatic'));
+    await tester.pumpAndSettle();
+    expect(settings.stravaAutoUpload, isTrue);
+    expect(find.byKey(const Key('strava-connect')), findsOneWidget);
+    uploads.dispose();
+  });
+
+  testWidgets('export mode: export the file, then mark as uploaded',
+      (tester) async {
+    phone(tester);
+    final fake = FakeStrava();
+    final strava = connectedClient(fake);
+    await strava.load();
+    final uploads = UploadQueue(
+        store: MemoryPendingStore(), strava: strava, autoUpload: () => false);
+
+    // Simulated clipboard (the real one only exists on a device).
+    String? clipboard;
+    tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        clipboard = (call.arguments as Map)['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null));
+
+    final shared = <(String, String)>[];
+    RunExport.share =
+        ({required bytes, required fileName, required title, origin}) async {
+      shared.add((fileName, String.fromCharCodes(bytes)));
+    };
+    addTearDown(() => RunExport.share = _noShare);
+
+    final run = shortRun();
+    final saved = uploads.add(run);
+    await tester.pumpWidget(
+        app(strava, uploads, RunSummaryScreen(result: run, savedRun: saved)));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('export-file')));
+    await tester.pumpAndSettle();
+    expect(find.text('Put this run on Strava'), findsOneWidget);
+    expect(fake.requests, isEmpty, reason: 'export mode never calls Strava');
+
+    await tester.tap(find.byKey(const Key('export-file')));
+    await tester.pumpAndSettle();
+    expect(shared.single.$1, endsWith('Quick 2 × 400.tcx'));
+    expect(shared.single.$2, contains('<Lap StartTime='));
+    expect(clipboard, contains('Rep 1/2:'));
+    expect(find.text('Description copied: paste it on Strava.'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('mark-uploaded')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('mark-uploaded')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-uploaded')));
+    await tester.pumpAndSettle();
+    expect(find.text('Marked as uploaded to Strava'), findsOneWidget);
+    expect(uploads.open, isEmpty);
+    uploads.dispose();
+  });
 }
+
+Future<void> _noShare(
+        {required List<int> bytes,
+        required String fileName,
+        required String title,
+        Rect? origin}) async =>
+    throw StateError('share not set up');

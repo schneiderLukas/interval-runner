@@ -24,7 +24,10 @@ Future<void> main() async {
       ? MemoryPendingStore()
       : FilePendingStore(Directory(
           '${(await getApplicationSupportDirectory()).path}/pending_uploads'));
-  final uploads = UploadQueue(store: pending, strava: strava);
+  final uploads = UploadQueue(
+      store: pending,
+      strava: strava,
+      autoUpload: () => settings.stravaAutoUpload);
   await uploads.init();
 
   // The run screen is designed for portrait (SPEC 6).

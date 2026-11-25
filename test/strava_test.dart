@@ -5,6 +5,7 @@ import 'package:interval_runner/models/templates.dart';
 import 'package:interval_runner/models/workout.dart';
 import 'package:interval_runner/run/run_engine.dart';
 import 'package:interval_runner/run/sources.dart';
+import 'package:interval_runner/strava/export.dart';
 import 'package:interval_runner/strava/strava_client.dart';
 import 'package:interval_runner/strava/tcx.dart';
 import 'package:interval_runner/strava/upload_queue.dart';
@@ -547,6 +548,59 @@ void main() {
         expect(restPts[i].difference(restPts[i - 1]).inSeconds,
             lessThanOrEqualTo(11));
       }
+    });
+  });
+
+  group('Export mode (no Strava subscription)', () {
+    test('runs wait for export and are removed after "Uploaded"', () async {
+      final fake = FakeStrava();
+      final client = connectedClient(fake);
+      await client.load();
+      final store = MemoryPendingStore();
+      final q =
+          UploadQueue(store: store, strava: client, autoUpload: () => false);
+      await q.init();
+      final u = await q.add(simulate(template('Easy run')));
+      await q.processAll();
+      expect(u.state, UploadState.exportReady);
+      expect(fake.requests, isEmpty);
+      expect(await q.tcxOf(u.id), contains('<TrainingCenterDatabase'));
+
+      await q.markUploaded(u.id);
+      expect(q.open, isEmpty);
+      expect(await store.list(), isEmpty);
+      q.dispose();
+    });
+
+    test('switching to automatic uploads the waiting runs', () async {
+      final fake = FakeStrava();
+      final client = connectedClient(fake);
+      await client.load();
+      var auto = false;
+      final q = UploadQueue(
+          store: MemoryPendingStore(),
+          strava: client,
+          pollEvery: Duration.zero,
+          autoUpload: () => auto);
+      await q.init();
+      final u = await q.add(simulate(template('Easy run')));
+      await q.processAll();
+      expect(u.state, UploadState.exportReady);
+      auto = true;
+      await q.modeChanged();
+      expect(u.state, UploadState.done);
+      q.dispose();
+    });
+
+    test('export file name is readable and safe', () {
+      final u = PendingUpload(
+          id: 'run-1',
+          name: '6 × 400 m: fast/slow',
+          description: '',
+          trainer: false,
+          createdAt: DateTime(2026, 12, 1, 18, 5));
+      expect(RunExport.fileNameFor(u),
+          '2026-12-01 18.05 6 × 400 m- fast-slow.tcx');
     });
   });
 }
