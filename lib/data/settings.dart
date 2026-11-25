@@ -13,6 +13,8 @@ class AppSettings {
   static const _treadmill = 'settings.treadmill';
   static const _beepVolume = 'settings.beepVolume';
   static const _stravaAuto = 'settings.stravaAutoUpload';
+  static const _calId = 'settings.trainingCalendarId';
+  static const _calName = 'settings.trainingCalendarName';
 
   /// Off by default (SPEC 3.1): in intervals a stop is often part of the rest.
   bool get autoPause => _prefs.getBool(_autoPause) ?? false;
@@ -30,6 +32,14 @@ class AppSettings {
   /// on strava.com/upload (free).
   bool get stravaAutoUpload => _prefs.getBool(_stravaAuto) ?? false;
   set stravaAutoUpload(bool v) => _prefs.setBool(_stravaAuto, v);
+
+  /// The iPhone calendar the training plan is read from (SPEC 2.5).
+  String? get trainingCalendarId => _prefs.getString(_calId);
+  set trainingCalendarId(String? v) =>
+      v == null ? _prefs.remove(_calId) : _prefs.setString(_calId, v);
+  String? get trainingCalendarName => _prefs.getString(_calName);
+  set trainingCalendarName(String? v) =>
+      v == null ? _prefs.remove(_calName) : _prefs.setString(_calName, v);
 }
 
 /// The three beep volume levels offered in the start options.

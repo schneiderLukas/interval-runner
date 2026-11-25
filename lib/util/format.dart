@@ -58,3 +58,22 @@ String describeEstimate(WorkoutEstimate e) =>
 
 /// "1 step", "14 steps".
 String formatStepCount(int n) => n == 1 ? '1 step' : '$n steps';
+
+/// "15:00 warm-up · 6 × (400 m fast @5:00, 200 m jog) · 10:00 cool-down"
+String describeItems(List<WorkoutItem> items, {String sep = ' · '}) => items
+    .map((i) => switch (i) {
+          WorkoutStep() => _shortStep(i),
+          RepeatBlock() =>
+            '${i.count} × (${describeItems(i.items, sep: ', ')})',
+        })
+    .join(sep);
+
+String _shortStep(WorkoutStep s) {
+  final label = s.displayName.toLowerCase();
+  final pace = s.pace == null ? '' : ' @${formatPace(s.pace!.middle)}';
+  return switch (s.endKind) {
+    EndKind.distance => '${formatDistance(s.value)} $label$pace',
+    EndKind.time => '${formatDuration(s.value)} $label$pace',
+    EndKind.manual => label,
+  };
+}

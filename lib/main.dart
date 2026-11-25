@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'dart:io';
 
+import 'calendar/training_plan.dart';
 import 'data/settings.dart';
 import 'data/workout_repository.dart';
 import 'services.dart';
@@ -29,11 +30,18 @@ Future<void> main() async {
       strava: strava,
       autoUpload: () => settings.stravaAutoUpload);
   await uploads.init();
+  final plan =
+      TrainingPlan(source: defaultCalendarSource(), settings: settings);
+  await plan.refresh();
 
   // The run screen is designed for portrait (SPEC 6).
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   runApp(IntervalRunnerApp(
-      repo: repo, settings: settings, strava: strava, uploads: uploads));
+      repo: repo,
+      settings: settings,
+      strava: strava,
+      uploads: uploads,
+      plan: plan));
 }
 
 class IntervalRunnerApp extends StatefulWidget {
@@ -43,12 +51,14 @@ class IntervalRunnerApp extends StatefulWidget {
     required this.settings,
     required this.strava,
     required this.uploads,
+    required this.plan,
   });
 
   final WorkoutRepository repo;
   final AppSettings settings;
   final StravaClient strava;
   final UploadQueue uploads;
+  final TrainingPlan plan;
 
   @override
   State<IntervalRunnerApp> createState() => _IntervalRunnerAppState();
@@ -71,7 +81,11 @@ class _IntervalRunnerAppState extends State<IntervalRunnerApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Back in the foreground (maybe with internet again): retry uploads.
-    if (state == AppLifecycleState.resumed) widget.uploads.processAll();
+    // Also re-read the calendar: the plan may have changed, or it's a new day.
+    if (state == AppLifecycleState.resumed) {
+      widget.uploads.processAll();
+      widget.plan.refresh();
+    }
   }
 
   ThemeData _theme(Brightness b) => ThemeData(
@@ -85,6 +99,7 @@ class _IntervalRunnerAppState extends State<IntervalRunnerApp>
     return Services(
       strava: widget.strava,
       uploads: widget.uploads,
+      plan: widget.plan,
       child: MaterialApp(
         title: 'Interval Runner',
         debugShowCheckedModeBanner: false,

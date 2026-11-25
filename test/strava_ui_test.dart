@@ -209,7 +209,8 @@ void main() {
     expect(shared.single.$1, endsWith('Quick 2 × 400.tcx'));
     expect(shared.single.$2, contains('<Lap StartTime='));
     expect(clipboard, contains('Rep 1/2:'));
-    expect(find.text('Description copied: paste it on Strava.'), findsOneWidget);
+    expect(
+        find.text('Description copied: paste it on Strava.'), findsOneWidget);
 
     await tester.ensureVisible(find.byKey(const Key('mark-uploaded')));
     await tester.pumpAndSettle();

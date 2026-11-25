@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../calendar/training_plan.dart';
 import '../data/settings.dart';
 import '../strava/strava_client.dart';
 import '../strava/upload_queue.dart';
@@ -14,10 +15,12 @@ class SettingsScreen extends StatefulWidget {
     required this.strava,
     required this.uploads,
     required this.settings,
+    this.plan,
   });
   final StravaClient strava;
   final UploadQueue uploads;
   final AppSettings settings;
+  final TrainingPlan? plan;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -43,6 +46,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (context, _) => ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (widget.plan != null) ...[
+              _CalendarSection(plan: widget.plan!),
+              const Divider(height: 32),
+            ],
             Text('Strava', style: theme.textTheme.titleLarge),
             const SizedBox(height: 8),
             SegmentedButton<bool>(
@@ -271,4 +278,106 @@ class _SetupState extends State<_Setup> {
           Expanded(child: Text(text)),
         ]),
       );
+}
+
+/// Which iPhone calendar holds the training plan.
+class _CalendarSection extends StatelessWidget {
+  const _CalendarSection({required this.plan});
+  final TrainingPlan plan;
+
+  Future<void> _choose(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final all = await plan.availableCalendars();
+    if (!context.mounted) return;
+    if (all == null) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('No calendar access. Allow it in the iPhone '
+              'Settings → Apps → Interval Runner → Calendars.')));
+      return;
+    }
+    final suggested = suggestTrainingCalendar(all);
+    final ordered = [
+      if (suggested != null) suggested,
+      ...all.where((c) => c != suggested),
+    ];
+    final chosen = await showDialog<CalendarInfo>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Training calendar'),
+        children: [
+          if (ordered.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('No calendars found on this iPhone.'),
+            ),
+          for (final c in ordered)
+            SimpleDialogOption(
+              key: Key('calendar-${c.id}'),
+              onPressed: () => Navigator.pop(ctx, c),
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(c == suggested
+                    ? Icons.star
+                    : Icons.calendar_today_outlined),
+                title: Text(c.name),
+                subtitle: c.account == null ? null : Text(c.account!),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (chosen != null) await plan.choose(chosen);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListenableBuilder(
+      listenable: plan,
+      builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Training calendar', style: theme.textTheme.titleLarge),
+          const SizedBox(height: 8),
+          if (plan.calendarName != null) ...[
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.event_available),
+                title: Text('Reading from "${plan.calendarName}"'),
+                subtitle: Text(plan.state == PlanState.calendarMissing
+                    ? 'Not found on this iPhone any more. Choose it again.'
+                    : 'Runs (🏃 / 🏁) appear on the home screen on their day.'),
+              ),
+            ),
+            Row(children: [
+              TextButton(
+                  key: const Key('calendar-change'),
+                  onPressed: () => _choose(context),
+                  child: const Text('Change')),
+              TextButton(onPressed: plan.forget, child: const Text('Remove')),
+            ]),
+          ] else ...[
+            const Text('Shows the run planned for today from one of your '
+                'iPhone calendars (e.g. your Google "Training" calendar). '
+                'The app only reads it, never changes it.'),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.tonal(
+                key: const Key('calendar-choose'),
+                onPressed: () => _choose(context),
+                child: const Text('Choose calendar'),
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
+          Text(
+            'Calendar missing? Add your Google account on the iPhone: '
+            'Settings → Apps → Calendar → Calendar Accounts.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
+  }
 }

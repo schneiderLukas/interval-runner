@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:interval_runner/data/settings.dart';
 import 'package:interval_runner/data/workout_repository.dart';
+import 'package:interval_runner/calendar/training_plan.dart';
 import 'package:interval_runner/main.dart';
 import 'package:interval_runner/strava/strava_client.dart';
 import 'package:interval_runner/strava/upload_queue.dart';
@@ -14,15 +15,39 @@ Future<WorkoutRepository> _freshRepo() async {
 
 Future<IntervalRunnerApp> _app(WorkoutRepository repo) async {
   final strava = StravaClient(store: MemoryCredentialStore());
+  final settings = await AppSettings.open();
   return IntervalRunnerApp(
     repo: repo,
-    settings: await AppSettings.open(),
+    settings: settings,
+    plan: TrainingPlan(source: DemoCalendarSource(), settings: settings),
     strava: strava,
     uploads: UploadQueue(store: MemoryPendingStore(), strava: strava),
   );
 }
 
 void main() {
+  testWidgets('small iPhone, big text: today card scrolls, no overflow',
+      (tester) async {
+    tester.view.physicalSize = const Size(320 * 2, 568 * 2);
+    tester.view.devicePixelRatio = 2;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    SharedPreferences.setMockInitialValues({
+      'settings.trainingCalendarId': 'demo',
+      'settings.trainingCalendarName': 'Training',
+    });
+    final repo = await WorkoutRepository.open();
+    final app = await _app(repo);
+    await app.plan.refresh();
+    await tester.pumpWidget(app);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('today-start')), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('No workouts yet'), 200);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('empty state, then create from template', (tester) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;

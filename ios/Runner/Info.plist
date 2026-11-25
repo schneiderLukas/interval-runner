@@ -47,6 +47,10 @@
 	<string>Interval Runner uses your location to measure distance and pace during runs.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Interval Runner keeps tracking your run while the screen is locked.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Interval Runner reads your training calendar to show today's planned run.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Interval Runner reads your training calendar to show today's planned run. It never changes your calendar.</string>
 	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
 	<dict>
 		<key>RunTracking</key>

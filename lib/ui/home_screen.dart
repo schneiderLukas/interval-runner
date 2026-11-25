@@ -12,6 +12,7 @@ import 'editor_screen.dart';
 import 'run_setup_sheet.dart';
 import 'run_summary_screen.dart' show confirmDiscard;
 import 'settings_screen.dart';
+import 'today_card.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.repo, required this.settings});
@@ -107,7 +108,8 @@ class HomeScreen extends StatelessWidget {
                   builder: (_) => SettingsScreen(
                       strava: s.strava,
                       uploads: s.uploads,
-                      settings: settings))),
+                      settings: settings,
+                      plan: s.plan))),
             ),
         ],
       ),
@@ -117,21 +119,36 @@ class HomeScreen extends StatelessWidget {
         icon: const Icon(Icons.add),
         label: const Text('New workout'),
       ),
-      body: Column(children: [
+      // One scrolling list: the cards on top must not squeeze the workouts
+      // off a small screen.
+      body: _buildList(context, header: [
         _UploadBanner(settings: settings),
-        Expanded(child: _buildList(context)),
+        if (Services.maybeOf(context)
+            case Services(plan: final plan?) && final s)
+          TodayCard(
+            plan: plan,
+            repo: repo,
+            settings: settings,
+            openSettings: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => SettingsScreen(
+                    strava: s.strava,
+                    uploads: s.uploads,
+                    settings: settings,
+                    plan: s.plan))),
+          ),
       ]),
     );
   }
 
-  Widget _buildList(BuildContext context) {
+  Widget _buildList(BuildContext context, {required List<Widget> header}) {
     return ListenableBuilder(
       listenable: repo,
       builder: (context, _) {
         final list = repo.workouts;
         if (list.isEmpty) {
-          return Center(
-            child: Padding(
+          return ListView(padding: const EdgeInsets.only(bottom: 96), children: [
+            ...header,
+            Padding(
               padding: const EdgeInsets.all(32),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 const Icon(Icons.directions_run, size: 64),
@@ -146,16 +163,19 @@ class HomeScreen extends StatelessWidget {
                 ),
               ]),
             ),
-          );
+          ]);
         }
         return ListView.builder(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
-          itemCount: list.length,
-          itemBuilder: (context, i) {
+          padding: const EdgeInsets.only(bottom: 96),
+          itemCount: header.length + list.length,
+          itemBuilder: (context, index) {
+            if (index < header.length) return header[index];
+            final i = index - header.length;
             final w = list[i];
             final steps = w.flatten().length;
             return Card(
               key: Key('workout-${w.id}'),
+              margin: EdgeInsets.fromLTRB(12, i == 0 ? 8 : 4, 12, 4),
               child: ListTile(
                 leading: IconButton.filledTonal(
                   key: Key('start-${w.id}'),
