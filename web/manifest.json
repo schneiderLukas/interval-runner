@@ -1,6 +1,6 @@
 {
-    "name": "interval_runner",
-    "short_name": "interval_runner",
+    "name": "Interval Runner",
+    "short_name": "Interval Runner",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

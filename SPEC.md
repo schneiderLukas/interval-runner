@@ -22,7 +22,7 @@ Example: `Warm-up 10 min → 3 × ( 4 × [400 m fast, 200 m jog] , 3 min rest ) 
 ### 2.2 Step fields
 | Field | Values |
 |---|---|
-| Type | Warm-up, Fast, Slow/Recovery, Rest, Cool-down (decides color + voice label) |
+| Type | Warm-up, Easy, Fast, Jog (recovery), Rest, Cool-down (decides color + voice label) |
 | Ends after | Distance (m / km) · Time (min:sec) · Manual (tap "next") |
 | Target pace | Optional range, e.g. 4:00–4:10 /km |
 | Name | Optional, otherwise generated from type |
