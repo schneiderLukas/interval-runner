@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 
 import 'geo.dart';
@@ -192,6 +193,156 @@ class SimulatedLocationSource implements LocationSource {
     _timer = Timer.periodic(interval, (_) {
       _controller.add(runner.next(clock.now()));
     });
+  }
+
+  @override
+  Future<void> stop() async {
+    _timer?.cancel();
+    _timer = null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Heart rate
+// ---------------------------------------------------------------------------
+
+/// How the heart rate is measured during a run.
+enum HeartRateMode {
+  /// An Apple Health workout session runs (iOS 26+): AirPods Pro 3 and
+  /// Apple Watch measure.
+  session,
+
+  /// Only heart rate that other devices write to Apple Health is read.
+  samplesOnly,
+
+  /// No heart rate (not available or not allowed).
+  off,
+}
+
+/// One measurement; [at] is when it was measured (null: just now).
+class HeartRateReading {
+  const HeartRateReading(this.bpm, [this.at]);
+  final int bpm;
+  final DateTime? at;
+}
+
+abstract class HeartRateSource {
+  Stream<HeartRateReading> get readings;
+
+  /// The workout session stopped working; values may still come from other
+  /// devices ([HeartRateMode.samplesOnly]).
+  Stream<String> get failures;
+
+  Future<HeartRateMode> start({required bool indoor});
+  Future<void> stop();
+}
+
+/// Apple Health, through the app's own iOS code (AppDelegate.swift).
+class HealthKitHeartRate implements HeartRateSource {
+  static const _methods = MethodChannel('interval_runner/heart_rate');
+  static const _events = EventChannel('interval_runner/heart_rate/bpm');
+
+  /// Shows Apple's Health permission sheet the first time (afterwards iOS
+  /// answers right away). Returns an error text if Apple Health can't be
+  /// used (e.g. the install lost the Health permission), else null.
+  static Future<String?> requestAuthorization() async {
+    try {
+      final ok = await _methods.invokeMethod<bool>('requestAuthorization');
+      return ok == true ? null : 'Apple Health is not available.';
+    } on MissingPluginException {
+      return null; // not on an iPhone
+    } on PlatformException catch (e) {
+      return e.message ?? 'Apple Health is not available.';
+    }
+  }
+
+  static final Stream<Map<Object?, Object?>> _all = _events
+      .receiveBroadcastStream()
+      .where((e) => e is Map)
+      .cast<Map<Object?, Object?>>()
+      .asBroadcastStream();
+
+  @override
+  Stream<HeartRateReading> get readings =>
+      _all.where((e) => e['bpm'] is int).map((e) => HeartRateReading(
+          e['bpm'] as int,
+          e['at'] is int
+              ? DateTime.fromMillisecondsSinceEpoch(e['at'] as int)
+              : null));
+
+  @override
+  Stream<String> get failures =>
+      _all.where((e) => e['failed'] != null).map((e) => '${e['failed']}');
+
+  bool _started = false;
+
+  @override
+  Future<HeartRateMode> start({required bool indoor}) async {
+    try {
+      final r =
+          await _methods.invokeMethod<String>('start', {'indoor': indoor});
+      _started = true;
+      return switch (r) {
+        'session' => HeartRateMode.session,
+        'query' => HeartRateMode.samplesOnly,
+        _ => HeartRateMode.off,
+      };
+    } on MissingPluginException {
+      return HeartRateMode.off;
+    } on PlatformException catch (e) {
+      debugPrint('Heart rate start failed: ${e.message}');
+      return HeartRateMode.off;
+    }
+  }
+
+  @override
+  Future<void> stop() async {
+    if (!_started) return;
+    _started = false;
+    try {
+      await _methods.invokeMethod<void>('stop');
+    } on MissingPluginException {
+      // not on iOS
+    } on PlatformException catch (e) {
+      debugPrint('Heart rate stop failed: ${e.message}');
+    }
+  }
+}
+
+/// A made-up heart rate for the simulator: rises with the effort of the
+/// current step, a bit like a real one.
+class SimulatedHeartRate implements HeartRateSource {
+  SimulatedHeartRate({required this.targetFor, required this.clock});
+
+  /// The heart rate the current step leads to.
+  final int Function() targetFor;
+  final Clock clock;
+
+  final _controller = StreamController<HeartRateReading>.broadcast();
+  Timer? _timer;
+  double _bpm = 95;
+  DateTime? _last;
+
+  @override
+  Stream<HeartRateReading> get readings => _controller.stream;
+
+  @override
+  Stream<String> get failures => const Stream.empty();
+
+  @override
+  Future<HeartRateMode> start({required bool indoor}) async {
+    _last = clock.now();
+    _timer = Timer.periodic(const Duration(milliseconds: 200), (_) {
+      final now = clock.now();
+      final dt = now.difference(_last!).inMilliseconds / 1000;
+      if (dt < 2) return; // one value every 2 simulated seconds
+      _last = now;
+      // Moves ~1/20 of the way to the target per second.
+      final k = 1 - pow(0.95, dt);
+      _bpm += (targetFor() - _bpm) * k;
+      _controller.add(HeartRateReading(_bpm.round(), now));
+    });
+    return HeartRateMode.session;
   }
 
   @override

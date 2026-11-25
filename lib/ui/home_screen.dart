@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/settings.dart';
 import '../data/workout_repository.dart';
@@ -6,6 +7,7 @@ import '../models/templates.dart';
 import '../models/workout.dart';
 import '../util/format.dart';
 import '../services.dart';
+import '../sharing/workout_share.dart';
 import '../strava/export.dart';
 import '../strava/upload_queue.dart';
 import 'editor_screen.dart';
@@ -50,6 +52,25 @@ class HomeScreen extends StatelessWidget {
               title: const Text('Empty workout'),
               onTap: () => Navigator.pop(ctx, Workout(name: 'New workout')),
             ),
+            ListTile(
+              key: const Key('new-paste'),
+              leading: const Icon(Icons.content_paste),
+              title: const Text('Paste workout'),
+              subtitle: const Text('Copy a workout a friend sent you, then '
+                  'tap here.'),
+              onTap: () async {
+                final text = (await Clipboard.getData('text/plain'))?.text;
+                final w = text == null ? null : workoutFromText(text);
+                if (!ctx.mounted) return;
+                if (w == null) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
+                      content: Text('No workout found. Copy the whole '
+                          'message (with the "Workout:" line) first.')));
+                  return;
+                }
+                Navigator.pop(ctx, w);
+              },
+            ),
             const Divider(),
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
@@ -72,6 +93,27 @@ class HomeScreen extends StatelessWidget {
     if (created == null || !context.mounted) return;
     await repo.upsert(created);
     if (context.mounted) _open(context, created);
+  }
+
+  /// Sends the workout as a text message (copied to the clipboard as well).
+  Future<void> _share(BuildContext context, Workout w) async {
+    final text = shareText(w);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+    } catch (_) {
+      // sharing below still works
+    }
+    var shown = false;
+    try {
+      shown = await shareTextSheet(text, w.name);
+    } catch (_) {
+      // no share sheet (e.g. browser): the clipboard has it
+    }
+    if (!shown) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Workout copied. Paste it into a message.')));
+    }
   }
 
   Future<void> _confirmDelete(BuildContext context, Workout w) async {
@@ -146,24 +188,26 @@ class HomeScreen extends StatelessWidget {
       builder: (context, _) {
         final list = repo.workouts;
         if (list.isEmpty) {
-          return ListView(padding: const EdgeInsets.only(bottom: 96), children: [
-            ...header,
-            Padding(
-              padding: const EdgeInsets.all(32),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.directions_run, size: 64),
-                const SizedBox(height: 16),
-                Text('No workouts yet',
-                    style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: 8),
-                const Text(
-                  'Start from one of your training-plan templates '
-                  'or build your own intervals.',
-                  textAlign: TextAlign.center,
+          return ListView(
+              padding: const EdgeInsets.only(bottom: 96),
+              children: [
+                ...header,
+                Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.directions_run, size: 64),
+                    const SizedBox(height: 16),
+                    Text('No workouts yet',
+                        style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Start from one of your training-plan templates '
+                      'or build your own intervals.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ]),
                 ),
-              ]),
-            ),
-          ]);
+              ]);
         }
         return ListView.builder(
           padding: const EdgeInsets.only(bottom: 96),
@@ -191,9 +235,11 @@ class HomeScreen extends StatelessWidget {
                 trailing: PopupMenuButton<String>(
                   onSelected: (v) {
                     if (v == 'duplicate') repo.duplicate(w);
+                    if (v == 'share') _share(context, w);
                     if (v == 'delete') _confirmDelete(context, w);
                   },
                   itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'share', child: Text('Share')),
                     PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
                     PopupMenuItem(value: 'delete', child: Text('Delete')),
                   ],

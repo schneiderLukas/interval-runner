@@ -35,7 +35,8 @@ class FakeCalendar implements CalendarSource {
   Future<List<CalendarInfo>> calendars() async => [
         const CalendarInfo('home', 'Privat', 'iCloud'),
         const CalendarInfo('lj', 'Landjugend', 'Google'),
-        if (trainingId.isNotEmpty) CalendarInfo(trainingId, 'Training', 'Google'),
+        if (trainingId.isNotEmpty)
+          CalendarInfo(trainingId, 'Training', 'Google'),
       ];
 
   @override
@@ -43,10 +44,10 @@ class FakeCalendar implements CalendarSource {
       String calendarId, DateTime from, DateTime to) async {
     if (fail != null) throw fail!;
     return calendarId == trainingId
-          ? runs
-              .where((r) => !r.start.isBefore(from) && r.start.isBefore(to))
-              .toList()
-          : [];
+        ? runs
+            .where((r) => !r.start.isBefore(from) && r.start.isBefore(to))
+            .toList()
+        : [];
   }
 }
 
@@ -119,7 +120,8 @@ void main() {
       final cal = FakeCalendar([intervals(DateTime(2026, 11, 24, 18))])
         ..trainingId = 'train-new';
       final settings = await settingsWith(calendar: 'train');
-      final plan = TrainingPlan(source: cal, settings: settings, now: () => now);
+      final plan =
+          TrainingPlan(source: cal, settings: settings, now: () => now);
       await plan.refresh();
       expect(plan.state, PlanState.ready);
       expect(plan.today, hasLength(1));
@@ -148,9 +150,9 @@ void main() {
     });
 
     test('"Try again" asks for access again', () async {
-      final cal = FakeCalendar([intervals(DateTime(2026, 11, 24, 18))],
-          access: false)
-        ..grantOnRequest = true;
+      final cal =
+          FakeCalendar([intervals(DateTime(2026, 11, 24, 18))], access: false)
+            ..grantOnRequest = true;
       final plan = TrainingPlan(
           source: cal,
           settings: await settingsWith(calendar: 'train'),

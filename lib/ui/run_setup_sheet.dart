@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../data/settings.dart';
 import '../models/workout.dart';
 import '../run/run_controller.dart';
+import '../run/sources.dart';
 import '../services.dart';
 import '../util/format.dart';
 import 'run_screen.dart';
@@ -33,6 +35,8 @@ Future<void> startRun(
   ));
 }
 
+bool get _onIPhone => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
 class _RunSetupSheet extends StatefulWidget {
   const _RunSetupSheet({required this.workout, required this.settings});
   final Workout workout;
@@ -46,6 +50,8 @@ class _RunSetupSheetState extends State<_RunSetupSheet> {
   late bool _treadmill = widget.settings.treadmill;
   late bool _autoPause = widget.settings.autoPause;
   late double _beepVolume = widget.settings.beepVolume;
+  late bool _heartRate = widget.settings.heartRate;
+  bool _starting = false;
   bool _simulate = false;
   double _speed = 10;
 
@@ -82,6 +88,15 @@ class _RunSetupSheetState extends State<_RunSetupSheet> {
               value: _autoPause && !_treadmill,
               onChanged:
                   _treadmill ? null : (v) => setState(() => _autoPause = v),
+            ),
+            SwitchListTile(
+              key: const Key('opt-heart-rate'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Heart rate'),
+              subtitle: const Text(
+                  'From AirPods Pro 3 or Apple Watch, via Apple Health.'),
+              value: _heartRate,
+              onChanged: (v) => setState(() => _heartRate = v),
             ),
             const SizedBox(height: 8),
             Text('Beep volume', style: Theme.of(context).textTheme.bodyLarge),
@@ -130,21 +145,39 @@ class _RunSetupSheetState extends State<_RunSetupSheet> {
               label: const Text('Start run'),
               style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(56)),
-              onPressed: () {
-                widget.settings.treadmill = _treadmill;
-                widget.settings.autoPause = _autoPause;
-                widget.settings.beepVolume = _beepVolume;
-                Navigator.pop(
-                  context,
-                  RunOptions(
-                    treadmill: _treadmill,
-                    autoPause: _autoPause && !_treadmill,
-                    simulate: _simulate,
-                    simulationSpeed: _speed,
-                    beepVolume: _beepVolume,
-                  ),
-                );
-              },
+              onPressed: _starting
+                  ? null
+                  : () async {
+                      setState(() => _starting = true);
+                      widget.settings.treadmill = _treadmill;
+                      widget.settings.autoPause = _autoPause;
+                      widget.settings.beepVolume = _beepVolume;
+                      widget.settings.heartRate = _heartRate;
+                      // Apple asks for the Health permission once, before the
+                      // first run; afterwards this returns right away.
+                      if (_heartRate && !_simulate && _onIPhone) {
+                        final error =
+                            await HealthKitHeartRate.requestAuthorization();
+                        if (error != null && context.mounted) {
+                          // E.g. the install lost the Health permission: say so
+                          // once, the run works without heart rate.
+                          ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('No heart rate: $error')));
+                        }
+                      }
+                      if (!context.mounted) return;
+                      Navigator.pop(
+                        context,
+                        RunOptions(
+                          treadmill: _treadmill,
+                          autoPause: _autoPause && !_treadmill,
+                          simulate: _simulate,
+                          simulationSpeed: _speed,
+                          beepVolume: _beepVolume,
+                          heartRate: _heartRate,
+                        ),
+                      );
+                    },
             ),
           ],
         ),

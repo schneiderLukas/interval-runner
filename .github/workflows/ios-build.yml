@@ -24,7 +24,8 @@ jobs:
 
   ios:
     needs: test
-    runs-on: macos-latest
+    # Xcode 26 (iOS 26 SDK) is needed for the Apple Health workout session.
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -35,6 +36,17 @@ jobs:
       - run: flutter pub get
       - name: Build unsigned iOS app
         run: flutter build ios --release --no-codesign
+      # Ad-hoc signature that only carries the entitlements (Apple Health),
+      # so Sideloadly keeps them when it signs the app with your Apple ID.
+      - name: Add entitlements
+        run: |
+          APP=build/ios/iphoneos/Runner.app
+          # Frameworks first (without entitlements), then the app itself.
+          for f in "$APP"/Frameworks/*; do
+            codesign --force --sign - "$f"
+          done
+          codesign --force --sign - --entitlements ios/Runner/Runner.entitlements "$APP"
+          codesign -d --entitlements - "$APP"
       - name: Package as .ipa
         run: |
           mkdir -p Payload

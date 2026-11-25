@@ -15,6 +15,11 @@ class AppSettings {
   static const _stravaAuto = 'settings.stravaAutoUpload';
   static const _calId = 'settings.trainingCalendarId';
   static const _calName = 'settings.trainingCalendarName';
+  static const _heartRate = 'settings.heartRate';
+
+  /// Heart rate from AirPods Pro 3 / Apple Watch (SPEC 3.3). On by default.
+  bool get heartRate => _prefs.getBool(_heartRate) ?? true;
+  set heartRate(bool v) => _prefs.setBool(_heartRate, v);
 
   /// Off by default (SPEC 3.1): in intervals a stop is often part of the rest.
   bool get autoPause => _prefs.getBool(_autoPause) ?? false;

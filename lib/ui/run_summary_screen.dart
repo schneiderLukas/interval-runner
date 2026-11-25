@@ -72,6 +72,7 @@ class _RunSummaryScreenState extends State<RunSummaryScreen> {
             _Total('Time', formatDuration(r.active.inSeconds)),
             if (r.avgPace != null)
               _Total('Avg pace', '${formatPace(r.avgPace!)} /km'),
+            if (r.avgHeartRate != null) _Total('Avg ♥', '${r.avgHeartRate}'),
           ]),
           const SizedBox(height: 20),
           Text('Steps', style: theme.textTheme.titleMedium),
@@ -100,9 +101,14 @@ class _Total extends StatelessWidget {
   Widget build(BuildContext context) => Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label, style: Theme.of(context).textTheme.labelLarge),
-          Text(value,
-              style:
-                  const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value,
+                maxLines: 1,
+                style:
+                    const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+          ),
         ]),
       );
 }
@@ -136,6 +142,7 @@ class _LapRow extends StatelessWidget {
           if (lap.meters > 0) formatDistance(lap.meters),
           formatDuration(lap.active.inSeconds),
           if (pace != null) '${formatPace(pace)} /km',
+          if (lap.avgHeartRate != null) '♥ ${lap.avgHeartRate}',
         ].join(' · ')),
         trailing: hit == null
             ? null

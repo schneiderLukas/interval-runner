@@ -78,8 +78,7 @@ void main() {
   });
 
   group('free text: read it fully or not at all', () {
-    String one(String desc) =>
-        describeItems(parse('🏃 Lauf', desc).items);
+    String one(String desc) => describeItems(parse('🏃 Lauf', desc).items);
 
     test('variants of intervals', () {
       expect(one('6× 400 Meter schnell, dazwischen 200 m traben'),
@@ -99,7 +98,8 @@ void main() {
     test('keyword before the number, one-line plans, HTML notes', () {
       expect(one('Einlaufen: 15 min\n6× 400 m\nAuslaufen: 10 min'),
           '15:00 warm-up · 6 × (400 m fast) · 10:00 cool-down');
-      expect(one('15 min einlaufen, 6× 400 m schnell, dazwischen 200 m '
+      expect(
+          one('15 min einlaufen, 6× 400 m schnell, dazwischen 200 m '
               'traben, 10 min auslaufen'),
           '15:00 warm-up · 6 × (400 m fast, 200 m jog) · 10:00 cool-down');
       expect(
@@ -115,8 +115,8 @@ void main() {
     });
 
     test('"die letzten 2 km" splits the run; goals are notes', () {
-      expect(one('8 km locker. Die letzten 2 km zügig.'),
-          '6 km easy · 2 km fast');
+      expect(
+          one('8 km locker. Die letzten 2 km zügig.'), '6 km easy · 2 km fast');
       expect(
           one('7 km locker\nZiel Silvesterlauf: 6,8 km im Wettkampftempo '
               '(5:40 min/km)'),

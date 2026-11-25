@@ -18,6 +18,7 @@ class RunOptions {
     this.simulate = false,
     this.simulationSpeed = 10,
     this.beepVolume = 0.25,
+    this.heartRate = true,
   });
 
   /// No GPS distance; distance steps end with "Next".
@@ -30,6 +31,9 @@ class RunOptions {
 
   /// 0..1, how loud the countdown beeps are.
   final double beepVolume;
+
+  /// Heart rate from AirPods / Apple Watch via Apple Health.
+  final bool heartRate;
 }
 
 /// Runs a workout: connects the [RunEngine] to the clock, GPS and voice.
@@ -41,6 +45,7 @@ class RunController extends ChangeNotifier {
     LocationSource? location,
     CuePlayer? cues,
     Duration? tickInterval,
+    HeartRateSource? heartRate,
     this.uploads,
   })  : engine = RunEngine(
           workout: workout,
@@ -53,6 +58,7 @@ class RunController extends ChangeNotifier {
                 : const SystemClock()),
         cues = cues ?? DeviceCuePlayer(beepVolume: options.beepVolume) {
     _location = location ?? _defaultLocation();
+    _heartRate = heartRate ?? _defaultHeartRate();
     _tickInterval = tickInterval ??
         Duration(
             milliseconds: options.simulate
@@ -81,6 +87,11 @@ class RunController extends ChangeNotifier {
 
   bool _finishHandled = false;
   late final LocationSource? _location;
+  late final HeartRateSource? _heartRate;
+  final List<StreamSubscription<Object>> _hrSubs = [];
+
+  /// How the heart rate is measured (null until it started, or without).
+  HeartRateMode? heartRateMode;
   late final Duration _tickInterval;
 
   SimulatedRunner? simulatedRunner;
@@ -109,6 +120,23 @@ class RunController extends ChangeNotifier {
     }
     return GpsLocationSource();
   }
+
+  HeartRateSource? _defaultHeartRate() {
+    if (!options.heartRate) return null;
+    if (options.simulate) {
+      return SimulatedHeartRate(targetFor: _simulatedHeartRate, clock: clock);
+    }
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return null;
+    return HealthKitHeartRate();
+  }
+
+  int _simulatedHeartRate() => switch (engine.current.step.type) {
+        StepType.fast => 172,
+        StepType.easy => 148,
+        StepType.warmUp || StepType.coolDown => 135,
+        StepType.jog => 140,
+        StepType.rest => 115,
+      };
 
   /// Speed of the virtual runner: the step's target pace, else a typical pace.
   double _simulatedSpeed() {
@@ -157,6 +185,49 @@ class RunController extends ChangeNotifier {
     engine.start(clock.now());
     _flush();
     _ticker = Timer.periodic(_tickInterval, (_) => _onTick());
+    _startHeartRate();
+  }
+
+  /// Heart rate is a bonus: the run never waits for it or fails because of it.
+  Future<void> _startHeartRate() async {
+    final hr = _heartRate;
+    if (hr == null) return;
+    _hrSubs
+      ..add(hr.readings.listen((r) {
+        // Measured a moment ago; never "in the future" of the run clock.
+        final now = clock.now();
+        final at = r.at == null || r.at!.isAfter(now) ? now : r.at!;
+        engine.onHeartRate(r.bpm, at);
+      }))
+      ..add(hr.failures.listen((why) {
+        debugPrint('Heart rate session failed: $why');
+        if (_disposed) return;
+        heartRateMode = HeartRateMode.samplesOnly;
+        notifyListeners();
+      }));
+    try {
+      final mode = await hr.start(indoor: options.treadmill);
+      if (_disposed || engine.state == RunState.finished) {
+        _stopHeartRate();
+        return;
+      }
+      heartRateMode = mode;
+    } catch (e) {
+      debugPrint('Heart rate failed: $e');
+      if (_disposed) return;
+      heartRateMode = HeartRateMode.off;
+    }
+    notifyListeners();
+  }
+
+  void _stopHeartRate() {
+    for (final s in _hrSubs) {
+      s.cancel();
+    }
+    _hrSubs.clear();
+    _heartRate?.stop().catchError((Object e) {
+      debugPrint('Heart rate stop failed: $e');
+    });
   }
 
   void _onTick() {
@@ -201,6 +272,7 @@ class RunController extends ChangeNotifier {
       _finishHandled = true;
       _ticker?.cancel();
       _ticker = null;
+      _stopHeartRate(); // ends the Apple Health workout session
       _saveThenStop();
     }
     notifyListeners();
@@ -231,6 +303,7 @@ class RunController extends ChangeNotifier {
   void _stopSources() {
     _ticker?.cancel();
     _ticker = null;
+    _stopHeartRate();
     _sub?.cancel();
     _sub = null;
     _location?.stop();

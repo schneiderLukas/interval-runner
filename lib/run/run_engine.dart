@@ -63,6 +63,8 @@ class Lap {
     required this.active,
     required this.meters,
     required this.skipped,
+    this.avgHeartRate,
+    this.maxHeartRate,
   });
 
   final FlatStep step;
@@ -75,6 +77,10 @@ class Lap {
 
   /// True if the step was ended early with "Next" or "End".
   final bool skipped;
+
+  /// Beats per minute during the step, if a heart rate was measured.
+  final int? avgHeartRate;
+  final int? maxHeartRate;
 
   /// Average pace in s/km, or null if too little distance to say.
   double? get avgPace =>
@@ -109,6 +115,7 @@ class RunResult {
     required this.active,
     required this.usedGps,
     this.pauses = const [],
+    this.heartRates = const [],
   });
 
   final String workoutName;
@@ -123,8 +130,39 @@ class RunResult {
   /// Paused intervals (start, end); not running time.
   final List<(DateTime, DateTime)> pauses;
 
+  /// Heart rate samples (time, beats per minute), in time order.
+  final List<(DateTime, int)> heartRates;
+
   double? get avgPace =>
       meters < 20 ? null : active.inMicroseconds / 1e6 / (meters / 1000);
+
+  int? get avgHeartRate => averageHeartRate(heartRates);
+  int? get maxHeartRate =>
+      heartRates.isEmpty ? null : heartRates.map((h) => h.$2).reduce(max);
+
+  /// The heart rate at [t]: the last sample before it, if at most
+  /// [maxAge] old.
+  int? heartRateAt(DateTime t,
+      {Duration maxAge = const Duration(seconds: 15)}) {
+    var lo = 0, hi = heartRates.length;
+    while (lo < hi) {
+      final mid = (lo + hi) ~/ 2;
+      if (heartRates[mid].$1.isAfter(t)) {
+        hi = mid;
+      } else {
+        lo = mid + 1;
+      }
+    }
+    if (lo == 0) return null;
+    final (at, bpm) = heartRates[lo - 1];
+    return t.difference(at) <= maxAge ? bpm : null;
+  }
+}
+
+int? averageHeartRate(Iterable<(DateTime, int)> samples) {
+  if (samples.isEmpty) return null;
+  return (samples.map((h) => h.$2).reduce((a, b) => a + b) / samples.length)
+      .round();
 }
 
 // ---------------------------------------------------------------------------
@@ -198,6 +236,9 @@ class RunEngine {
   final List<TrackPoint> track = [];
   final List<(DateTime, DateTime)> pauses = [];
   DateTime? _pauseStart;
+
+  /// Heart rate samples (time, bpm) received during the run.
+  final List<(DateTime, int)> heartRates = [];
 
   LocationSample? _lastFix;
   double _rawMeters = 0; // all movement, also while paused
@@ -308,6 +349,21 @@ class RunEngine {
     }
   }
 
+  /// A heart rate measurement (AirPods / Apple Watch via Apple Health).
+  void onHeartRate(int bpm, DateTime at) {
+    if (state == RunState.ready || state == RunState.finished) return;
+    if (bpm < 30 || bpm > 240) return; // sensor noise
+    if (heartRates.isNotEmpty && at.isBefore(heartRates.last.$1)) return;
+    heartRates.add((at, bpm));
+  }
+
+  /// The current heart rate, or null if none was measured in the last 15 s.
+  int? heartRateAt(DateTime now) {
+    if (heartRates.isEmpty) return null;
+    final (at, bpm) = heartRates.last;
+    return now.difference(at) <= const Duration(seconds: 15) ? bpm : null;
+  }
+
   void pause(DateTime now) {
     if (state != RunState.running) return;
     _advance(now, 0);
@@ -409,6 +465,7 @@ class RunEngine {
         active: totalActive,
         usedGps: useGps,
         pauses: List.unmodifiable(pauses),
+        heartRates: List.unmodifiable(heartRates),
       );
 
   // Internals --------------------------------------------------------------
@@ -493,14 +550,21 @@ class RunEngine {
         .add(StepStarted(index, current, index > 0 ? steps[index - 1] : null));
   }
 
-  Lap _lapFor(DateTime end, {required bool skipped}) => Lap(
-        step: current,
-        start: stepStart!,
-        end: end,
-        active: stepActive,
-        meters: stepMeters,
-        skipped: skipped,
-      );
+  Lap _lapFor(DateTime end, {required bool skipped}) {
+    final hr = heartRates
+        .where((h) => !h.$1.isBefore(stepStart!) && !h.$1.isAfter(end))
+        .toList();
+    return Lap(
+      step: current,
+      start: stepStart!,
+      end: end,
+      active: stepActive,
+      meters: stepMeters,
+      skipped: skipped,
+      avgHeartRate: averageHeartRate(hr),
+      maxHeartRate: hr.isEmpty ? null : hr.map((h) => h.$2).reduce(max),
+    );
+  }
 
   void _endStep(DateTime at, {required bool skipped}) {
     laps.add(_lapFor(at, skipped: skipped));

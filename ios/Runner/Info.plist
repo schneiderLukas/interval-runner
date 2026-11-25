@@ -49,6 +49,10 @@
 	<string>Interval Runner keeps tracking your run while the screen is locked.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>Interval Runner reads your training calendar to show today's planned run.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Interval Runner reads your heart rate from AirPods or Apple Watch during a run, to show it and add it to your Strava run.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Interval Runner starts an Apple Health workout while you run so your AirPods measure your heart rate. The workout is not saved.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Interval Runner reads your training calendar to show today's planned run. It never changes your calendar.</string>
 	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
@@ -60,6 +64,7 @@
 	<array>
 		<string>location</string>
 		<string>audio</string>
+		<string>workout-processing</string>
 	</array>
 </dict>
 </plist>

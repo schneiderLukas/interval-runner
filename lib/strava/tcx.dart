@@ -35,7 +35,15 @@ String buildTcx(RunResult r) {
       ..writeln('      <Lap StartTime="${_time(lap.start)}">')
       ..writeln('        <TotalTimeSeconds>'
           '${_num(lap.active.inMilliseconds / 1000)}</TotalTimeSeconds>')
-      ..writeln('        <DistanceMeters>${_num(lap.meters)}</DistanceMeters>')
+      ..writeln('        <DistanceMeters>${_num(lap.meters)}</DistanceMeters>');
+    if (lap.avgHeartRate != null) {
+      b
+        ..writeln('        <AverageHeartRateBpm><Value>${lap.avgHeartRate}'
+            '</Value></AverageHeartRateBpm>')
+        ..writeln('        <MaximumHeartRateBpm><Value>${lap.maxHeartRate}'
+            '</Value></MaximumHeartRateBpm>');
+    }
+    b
       ..writeln(
           '        <Intensity>${resting ? 'Resting' : 'Active'}</Intensity>')
       ..writeln('        <TriggerMethod>Manual</TriggerMethod>')
@@ -57,10 +65,10 @@ String buildTcx(RunResult r) {
           b.writeln('            <AltitudeMeters>'
               '${_num(p.sample.altitude!)}</AltitudeMeters>');
         }
-        b
-          ..writeln(
-              '            <DistanceMeters>${_num(p.meters)}</DistanceMeters>')
-          ..writeln('          </Trackpoint>');
+        b.writeln(
+            '            <DistanceMeters>${_num(p.meters)}</DistanceMeters>');
+        _heartRate(b, r, p.sample.time);
+        b.writeln('          </Trackpoint>');
       }
     } else {
       // No GPS in this lap: time-only points every 10 s of running time, so
@@ -78,8 +86,10 @@ String buildTcx(RunResult r) {
           b
             ..writeln('          <Trackpoint>')
             ..writeln('            <Time>${_time(t)}</Time>')
-            ..writeln('            <DistanceMeters>${_num(m)}</DistanceMeters>')
-            ..writeln('          </Trackpoint>');
+            ..writeln(
+                '            <DistanceMeters>${_num(m)}</DistanceMeters>');
+          _heartRate(b, r, t);
+          b.writeln('          </Trackpoint>');
         }
         doneMs += segMs;
       }
@@ -103,6 +113,13 @@ String buildTcx(RunResult r) {
     ..writeln('  </Activities>')
     ..writeln('</TrainingCenterDatabase>');
   return b.toString();
+}
+
+void _heartRate(StringBuffer b, RunResult r, DateTime t) {
+  final bpm = r.heartRateAt(t);
+  if (bpm != null) {
+    b.writeln('            <HeartRateBpm><Value>$bpm</Value></HeartRateBpm>');
+  }
 }
 
 /// The parts of [lap] that are not inside a pause.
@@ -147,6 +164,7 @@ String buildDescription(RunResult r) {
       formatDuration(lap.active.inSeconds),
       if (pace != null && r.usedGps) '(${formatPace(pace)} /km)',
       if (hit != null) hit ? '✓' : '✗',
+      if (lap.avgHeartRate != null) '♥ ${lap.avgHeartRate}',
     ].join(' '));
   }
   lines.add('');

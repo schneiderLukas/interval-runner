@@ -59,13 +59,20 @@ Strength workouts in the calendar are not runs and are not included.
   1. If the description contains a **workout line** (format below), use it exactly.
   2. Otherwise try to read the plain text (e.g. "6× 400 m … 200 m traben").
   3. If that fails, show the event text and let you pick a template.
+     A line that looks like a step (a number with m/km/min, or "6×") but
+     can't be read also counts as failed: no workout is better than a wrong one.
 - Workout line format (one line in the event description):
   `Workout: 15min easy; 6x(400m @5:00, 200m jog); 10min easy`
   Steps are separated by `;`, repeats are written `Nx( … )`, and the pace after `@` is per km.
   This line can be added to the existing calendar events, so the app reads the plan exactly.
 
-### 2.6 Sharing (later)
-- Share workouts with friends via link / QR code: **not in version 1**.
+### 2.6 Sharing
+- A workout's menu → **Share** sends a text message (any messenger) with
+  the workout's name and its `Workout:` line (format in 2.5). It is copied
+  to the clipboard as well.
+- The friend copies the message and taps **New workout → Paste workout**.
+  The same line also works in a calendar event.
+- No link / QR code (that would need a server or a registered link).
 
 ## 3. During the run
 
@@ -93,6 +100,11 @@ starts an Apple Health workout session while running.
   arrives during the run (Apple's docs don't fully cover this). Without that,
   heart rate is a nice-to-have and the rest of the app does not depend on it.
 - No heart rate variability (HRV) from AirPods; Apple only provides heart rate.
+- Built (milestone 5): needs **iOS 26** (Apple Health workout sessions on
+  iPhone). Run options: *Heart rate* switch (on by default). Shown on the run
+  screen (♥ bpm), in the summary (average per step and overall), in the
+  Strava file (heart rate graph) and in the description (♥ per rep).
+  The Apple Health workout is discarded at the end; runs go to Strava only.
 
 ## 4. After the run
 

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/workout.dart';
 import '../run/run_controller.dart';
 import '../run/run_engine.dart';
+import '../run/sources.dart';
 import '../util/format.dart';
 import 'run_summary_screen.dart';
 import 'step_style.dart';
@@ -218,6 +219,9 @@ class _RunScreenState extends State<RunScreen> {
                   _Stat('Time', formatDuration(e.totalActiveAt(now).inSeconds)),
                   if (e.useGps)
                     _Stat('Distance', formatDistance(e.totalMeters)),
+                  if (c.heartRateMode case final m? when m != HeartRateMode.off)
+                    _Stat('♥ bpm', '${e.heartRateAt(now) ?? '––'}',
+                        key: const Key('heart-rate')),
                 ]),
               ),
               const SizedBox(height: 12),
@@ -295,7 +299,7 @@ class _RunScreenState extends State<RunScreen> {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat(this.label, this.value);
+  const _Stat(this.label, this.value, {super.key});
   final String label;
   final String value;
 
@@ -303,11 +307,17 @@ class _Stat extends StatelessWidget {
   Widget build(BuildContext context) => Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label, style: Theme.of(context).textTheme.labelLarge),
-          Text(value,
-              style: const TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: [FontFeature.tabularFigures()])),
+          // Shrinks instead of wrapping when three values share a row.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value,
+                maxLines: 1,
+                style: const TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: [FontFeature.tabularFigures()])),
+          ),
         ]),
       );
 }

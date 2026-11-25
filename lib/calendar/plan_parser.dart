@@ -27,7 +27,8 @@ bool isRaceEvent(String title) => title.trimLeft().startsWith('🏁');
 /// and gender signs ("🏃🏽‍♀️").
 String cleanTitle(String title) => title
     .replaceAll(
-        RegExp(r'^[\s🏃🏁\u{FE0F}\u{200D}♂♀\u{1F3FB}-\u{1F3FF}]+', unicode: true),
+        RegExp(r'^[\s🏃🏁\u{FE0F}\u{200D}♂♀\u{1F3FB}-\u{1F3FF}]+',
+            unicode: true),
         '')
     .trim();
 
@@ -124,10 +125,7 @@ final _amountRe = RegExp(
     // "1:30 min"
     if (!unit.startsWith('min')) return null;
     final p = raw.split(':');
-    return (
-      unit: _Unit.seconds,
-      value: int.parse(p[0]) * 60 + int.parse(p[1])
-    );
+    return (unit: _Unit.seconds, value: int.parse(p[0]) * 60 + int.parse(p[1]));
   }
   double v;
   if (isMeters && RegExp(r'^\d{1,2}[.,]\d{3}$').hasMatch(raw)) {
@@ -241,10 +239,18 @@ final _paceAt = RegExp(r'@\s*~?\s*(\d+:\d{2})(?:\s*[-–]\s*(\d+:\d{2}))?'
     r'(?:\s*(?:min)?\s*/\s*km)?');
 final _clockAmount = RegExp(r'^(\d+):(\d{2})(?!\s*/)');
 
-/// "400m @5:00", "200m jog", "15min easy", "2:00 jog", "walk back".
+/// "400m @5:00", "200m jog", "15min easy", "2:00 jog", "walk back",
+/// '80m fast "Stride"' (a name in quotes).
 WorkoutStep? _parseStepText(String raw) {
   var t = raw.trim();
   if (t.isEmpty) return null;
+  String? quoted;
+  final qm = RegExp(r'["“„]([^"“”„]*)["”“]').firstMatch(t);
+  if (qm != null) {
+    quoted = qm.group(1)!.trim();
+    t = t.replaceRange(qm.start, qm.end, ' ').trim();
+    if (quoted.isEmpty) quoted = null;
+  }
   PaceRange? pace;
   final pm = _paceAt.firstMatch(t);
   if (pm != null) {
@@ -271,14 +277,23 @@ WorkoutStep? _parseStepText(String raw) {
   if (amount == null) {
     // No amount: a manual step ("walk back"). Numbers we couldn't read
     // ("30 sekunden pause" typo'd, "Einlaufen 15min") are an error.
-    if (words.isEmpty || RegExp(r'\d').hasMatch(words)) return null;
+    if ((words.isEmpty && quoted == null) || RegExp(r'\d').hasMatch(words)) {
+      return null;
+    }
     return WorkoutStep.manual(kind?.type ?? StepType.rest,
-        name: kind?.name ?? _capitalize(words));
+        name: quoted ??
+            kind?.name ??
+            (_typeWords.contains(words) || words.isEmpty
+                ? null
+                : _capitalize(words)));
   }
   if (RegExp(r'\d').hasMatch(words)) return null;
   final type = kind?.type ?? (pace != null ? StepType.fast : StepType.easy);
-  return _stepOf(amount, type, pace: pace, name: kind?.name);
+  return _stepOf(amount, type, pace: pace, name: quoted ?? kind?.name);
 }
+
+/// The plain step types of the workout line ("15min warmup", "rest").
+const _typeWords = {'warmup', 'easy', 'fast', 'jog', 'rest', 'cooldown'};
 
 // ---------------------------------------------------------------------------
 // Free text (the training plan's German descriptions, English works too)
@@ -378,13 +393,14 @@ class _TextReader {
     final l = raw.replaceFirst(RegExp(r'^\s*[-•*–]\s*'), '').trim();
     if (l.isEmpty || _note.hasMatch(l)) return;
     // Segments: "danach", "dann", "+", ", 6× …" and sentence ends.
-    final segments = l.split(RegExp(
-        r',\s*(?:danach|dann|then|afterwards|anschließend)\s+|\s+\+\s+|'
-        r',\s+(?=\d)|(?<=\.)\s+(?=[A-ZÄÖÜ])|;\s*'));
+    final segments = l.split(
+        RegExp(r',\s*(?:danach|dann|then|afterwards|anschließend)\s+|\s+\+\s+|'
+            r',\s+(?=\d)|(?<=\.)\s+(?=[A-ZÄÖÜ])|;\s*'));
     for (final seg in segments) {
       final s = seg.trim().replaceFirst(RegExp(r'^(?:und|and)\s+'), '');
       if (s.isEmpty || _note.hasMatch(s)) continue;
-      if (!_segment(s) && _looksLikeStep.hasMatch(s.replaceAll(_textPace, ''))) {
+      if (!_segment(s) &&
+          _looksLikeStep.hasMatch(s.replaceAll(_textPace, ''))) {
         unread = true;
       }
     }
@@ -457,7 +473,8 @@ class _TextReader {
 
   /// "8 km locker. Die letzten 2 km zügig." -> 6 km easy + 2 km fast.
   bool _lastKm(RegExpMatch m) {
-    final meters = (double.parse(m.group(1)!.replaceAll(',', '.')) * 1000).round();
+    final meters =
+        (double.parse(m.group(1)!.replaceAll(',', '.')) * 1000).round();
     final kind = _kindOf(m.group(2)!);
     final prev = out.isEmpty ? null : out.last;
     if (kind == null ||
