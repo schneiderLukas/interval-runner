@@ -42,6 +42,7 @@ class _RunSetupSheet extends StatefulWidget {
 class _RunSetupSheetState extends State<_RunSetupSheet> {
   late bool _treadmill = widget.settings.treadmill;
   late bool _autoPause = widget.settings.autoPause;
+  late double _beepVolume = widget.settings.beepVolume;
   bool _simulate = false;
   double _speed = 10;
 
@@ -80,6 +81,20 @@ class _RunSetupSheetState extends State<_RunSetupSheet> {
                   ? null
                   : (v) => setState(() => _autoPause = v),
             ),
+            const SizedBox(height: 8),
+            Text('Beep volume', style: Theme.of(context).textTheme.bodyLarge),
+            const SizedBox(height: 6),
+            SegmentedButton<double>(
+              key: const Key('opt-beep-volume'),
+              segments: const [
+                ButtonSegment(value: BeepVolume.low, label: Text('Low')),
+                ButtonSegment(value: BeepVolume.medium, label: Text('Medium')),
+                ButtonSegment(value: BeepVolume.high, label: Text('High')),
+              ],
+              selected: {_beepVolume},
+              onSelectionChanged: (v) =>
+                  setState(() => _beepVolume = v.first),
+            ),
             ExpansionTile(
               tilePadding: EdgeInsets.zero,
               title: const Text('Testing'),
@@ -117,6 +132,7 @@ class _RunSetupSheetState extends State<_RunSetupSheet> {
               onPressed: () {
                 widget.settings.treadmill = _treadmill;
                 widget.settings.autoPause = _autoPause;
+                widget.settings.beepVolume = _beepVolume;
                 Navigator.pop(
                   context,
                   RunOptions(
@@ -124,6 +140,7 @@ class _RunSetupSheetState extends State<_RunSetupSheet> {
                     autoPause: _autoPause && !_treadmill,
                     simulate: _simulate,
                     simulationSpeed: _speed,
+                    beepVolume: _beepVolume,
                   ),
                 );
               },

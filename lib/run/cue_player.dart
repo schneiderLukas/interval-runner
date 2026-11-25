@@ -32,6 +32,11 @@ class RecordingCuePlayer implements CuePlayer {
 /// deactivates the session after each utterance, which brings the music back.
 /// Beeps never duck, so music cannot get stuck quiet after a countdown.
 class DeviceCuePlayer implements CuePlayer {
+  DeviceCuePlayer({this.beepVolume = 0.25});
+
+  /// 0..1; beeps are played this loud (speech is unaffected).
+  final double beepVolume;
+
   final _tts = FlutterTts();
   AudioPlayer? _beep;
   AudioPlayer? _beepGo;
@@ -83,6 +88,7 @@ class DeviceCuePlayer implements CuePlayer {
       for (final p in [beep, beepGo]) {
         await p.setAudioContext(_beepContext);
         await p.setReleaseMode(ReleaseMode.stop);
+        await p.setVolume(beepVolume);
       }
       await beep.setSource(AssetSource('sounds/beep.wav'));
       await beepGo.setSource(AssetSource('sounds/beep_go.wav'));

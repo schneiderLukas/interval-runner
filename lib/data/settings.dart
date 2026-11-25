@@ -11,6 +11,7 @@ class AppSettings {
 
   static const _autoPause = 'settings.autoPause';
   static const _treadmill = 'settings.treadmill';
+  static const _beepVolume = 'settings.beepVolume';
 
   /// Off by default (SPEC 3.1): in intervals a stop is often part of the rest.
   bool get autoPause => _prefs.getBool(_autoPause) ?? false;
@@ -18,4 +19,16 @@ class AppSettings {
 
   bool get treadmill => _prefs.getBool(_treadmill) ?? false;
   set treadmill(bool v) => _prefs.setBool(_treadmill, v);
+
+  /// Beep loudness 0..1 (speech is not affected). Default: low.
+  double get beepVolume => _prefs.getDouble(_beepVolume) ?? BeepVolume.low;
+  set beepVolume(double v) => _prefs.setDouble(_beepVolume, v);
+
+}
+
+/// The three beep volume levels offered in the start options.
+abstract final class BeepVolume {
+  static const low = 0.25;
+  static const medium = 0.5;
+  static const high = 1.0;
 }

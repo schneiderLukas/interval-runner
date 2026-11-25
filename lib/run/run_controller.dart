@@ -16,6 +16,7 @@ class RunOptions {
     this.autoPause = false,
     this.simulate = false,
     this.simulationSpeed = 10,
+    this.beepVolume = 0.25,
   });
 
   /// No GPS distance; distance steps end with "Next".
@@ -25,6 +26,9 @@ class RunOptions {
   /// Use a virtual runner instead of real GPS (testing).
   final bool simulate;
   final double simulationSpeed;
+
+  /// 0..1, how loud the countdown beeps are.
+  final double beepVolume;
 }
 
 /// Runs a workout: connects the [RunEngine] to the clock, GPS and voice.
@@ -45,7 +49,7 @@ class RunController extends ChangeNotifier {
             (options.simulate
                 ? ScaledClock(options.simulationSpeed)
                 : const SystemClock()),
-        cues = cues ?? DeviceCuePlayer() {
+        cues = cues ?? DeviceCuePlayer(beepVolume: options.beepVolume) {
     _location = location ?? _defaultLocation();
     _tickInterval = tickInterval ??
         Duration(
