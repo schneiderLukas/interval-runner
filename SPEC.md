@@ -75,7 +75,7 @@ Strength workouts in the calendar are not runs and are not included.
 - Heart rate (if available), total time and distance.
 - Buttons: pause/resume, skip step, end workout.
 - **Auto-pause** (setting, off by default): stops timer and distance when you stand still.
-- **Treadmill mode**: no GPS; distance steps are not allowed, only time / manual steps.
+- **Treadmill mode**: no GPS distance; distance steps end when you tap **Next**.
 
 ### 3.2 Cues (decided)
 - **Voice announcements** at each step change ("Fast, 400 meters, target 4:05").

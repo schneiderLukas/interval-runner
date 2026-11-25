@@ -1,0 +1,136 @@
+import 'package:flutter/material.dart';
+
+import '../data/settings.dart';
+import '../models/workout.dart';
+import '../run/run_controller.dart';
+import '../util/format.dart';
+import 'run_screen.dart';
+
+/// Shows the pre-run options, then opens the run screen.
+Future<void> startRun(
+    BuildContext context, Workout workout, AppSettings settings) async {
+  if (workout.flatten().isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Add at least one step first.')));
+    return;
+  }
+  final options = await showModalBottomSheet<RunOptions>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => _RunSetupSheet(workout: workout, settings: settings),
+  );
+  if (options == null || !context.mounted) return;
+  await Navigator.of(context).push(MaterialPageRoute(
+    fullscreenDialog: true,
+    builder: (_) => RunScreen(
+      controller: RunController(workout: workout, options: options),
+    ),
+  ));
+}
+
+class _RunSetupSheet extends StatefulWidget {
+  const _RunSetupSheet({required this.workout, required this.settings});
+  final Workout workout;
+  final AppSettings settings;
+
+  @override
+  State<_RunSetupSheet> createState() => _RunSetupSheetState();
+}
+
+class _RunSetupSheetState extends State<_RunSetupSheet> {
+  late bool _treadmill = widget.settings.treadmill;
+  late bool _autoPause = widget.settings.autoPause;
+  bool _simulate = false;
+  double _speed = 10;
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget.workout;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(w.name, style: Theme.of(context).textTheme.titleLarge),
+            Text('${describeEstimate(w.estimate())} · '
+                '${formatStepCount(w.flatten().length)}'),
+            const SizedBox(height: 12),
+            SwitchListTile(
+              key: const Key('opt-treadmill'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Treadmill mode'),
+              subtitle: Text(w.needsGps
+                  ? 'No GPS. Distance steps end when you tap Next.'
+                  : 'No GPS, time-based steps only.'),
+              value: _treadmill,
+              onChanged: (v) => setState(() => _treadmill = v),
+            ),
+            SwitchListTile(
+              key: const Key('opt-autopause'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Auto-pause'),
+              subtitle: const Text(
+                  'Pauses when you stand still (not during rest steps).'),
+              value: _autoPause && !_treadmill,
+              onChanged: _treadmill
+                  ? null
+                  : (v) => setState(() => _autoPause = v),
+            ),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('Testing'),
+              initiallyExpanded: _simulate,
+              children: [
+                SwitchListTile(
+                  key: const Key('opt-simulate'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Simulated run'),
+                  subtitle: const Text(
+                      'A virtual runner at the target paces, no GPS needed.'),
+                  value: _simulate,
+                  onChanged: (v) => setState(() => _simulate = v),
+                ),
+                if (_simulate)
+                  SegmentedButton<double>(
+                    segments: const [
+                      ButtonSegment(value: 1, label: Text('1×')),
+                      ButtonSegment(value: 10, label: Text('10×')),
+                      ButtonSegment(value: 30, label: Text('30×')),
+                    ],
+                    selected: {_speed},
+                    onSelectionChanged: (v) => setState(() => _speed = v.first),
+                  ),
+                const SizedBox(height: 8),
+              ],
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              key: const Key('start-run'),
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('Start run'),
+              style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(56)),
+              onPressed: () {
+                widget.settings.treadmill = _treadmill;
+                widget.settings.autoPause = _autoPause;
+                Navigator.pop(
+                  context,
+                  RunOptions(
+                    treadmill: _treadmill,
+                    autoPause: _autoPause && !_treadmill,
+                    simulate: _simulate,
+                    simulationSpeed: _speed,
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

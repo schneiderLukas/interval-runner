@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:interval_runner/data/settings.dart';
 import 'package:interval_runner/data/workout_repository.dart';
 import 'package:interval_runner/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,7 +17,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     final repo = await _freshRepo();
-    await tester.pumpWidget(IntervalRunnerApp(repo: repo));
+    await tester.pumpWidget(IntervalRunnerApp(repo: repo, settings: await AppSettings.open()));
     expect(find.text('No workouts yet'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('new-workout')));
@@ -48,7 +49,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     final repo = await _freshRepo();
-    await tester.pumpWidget(IntervalRunnerApp(repo: repo));
+    await tester.pumpWidget(IntervalRunnerApp(repo: repo, settings: await AppSettings.open()));
     await tester.tap(find.byKey(const Key('new-workout')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('new-empty')));
@@ -80,7 +81,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     final repo = await _freshRepo();
-    await tester.pumpWidget(IntervalRunnerApp(repo: repo));
+    await tester.pumpWidget(IntervalRunnerApp(repo: repo, settings: await AppSettings.open()));
     await tester.tap(find.byKey(const Key('new-workout')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('new-empty')));

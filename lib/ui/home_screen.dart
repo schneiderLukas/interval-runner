@@ -1,19 +1,22 @@
 import 'package:flutter/material.dart';
 
+import '../data/settings.dart';
 import '../data/workout_repository.dart';
 import '../models/templates.dart';
 import '../models/workout.dart';
 import '../util/format.dart';
 import 'editor_screen.dart';
+import 'run_setup_sheet.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.repo});
+  const HomeScreen({super.key, required this.repo, required this.settings});
 
   final WorkoutRepository repo;
+  final AppSettings settings;
 
   void _open(BuildContext context, Workout w) {
     Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => EditorScreen(repo: repo, workout: w)));
+        builder: (_) => EditorScreen(repo: repo, settings: settings, workout: w)));
   }
 
   Future<void> _newWorkout(BuildContext context) async {
@@ -125,6 +128,12 @@ class HomeScreen extends StatelessWidget {
               return Card(
                 key: Key('workout-${w.id}'),
                 child: ListTile(
+                  leading: IconButton.filledTonal(
+                    key: Key('start-${w.id}'),
+                    tooltip: 'Start',
+                    icon: const Icon(Icons.play_arrow),
+                    onPressed: () => startRun(context, w, settings),
+                  ),
                   title: Text(w.name),
                   subtitle: Text(steps == 0
                       ? 'No steps yet'

@@ -1,18 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'data/settings.dart';
 import 'data/workout_repository.dart';
 import 'ui/home_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final repo = await WorkoutRepository.open();
-  runApp(IntervalRunnerApp(repo: repo));
+  final settings = await AppSettings.open();
+  // The run screen is designed for portrait (SPEC 6).
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  runApp(IntervalRunnerApp(repo: repo, settings: settings));
 }
 
 class IntervalRunnerApp extends StatelessWidget {
-  const IntervalRunnerApp({super.key, required this.repo});
+  const IntervalRunnerApp(
+      {super.key, required this.repo, required this.settings});
 
   final WorkoutRepository repo;
+  final AppSettings settings;
 
   ThemeData _theme(Brightness b) => ThemeData(
         colorScheme: ColorScheme.fromSeed(
@@ -28,7 +35,7 @@ class IntervalRunnerApp extends StatelessWidget {
       theme: _theme(Brightness.light),
       darkTheme: _theme(Brightness.dark),
       themeMode: ThemeMode.system, // follows the iPhone setting (SPEC 6)
-      home: HomeScreen(repo: repo),
+      home: HomeScreen(repo: repo, settings: settings),
     );
   }
 }

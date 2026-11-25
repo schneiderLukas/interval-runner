@@ -1,16 +1,23 @@
 import 'package:flutter/material.dart';
 
+import '../data/settings.dart';
 import '../data/workout_repository.dart';
 import '../models/workout.dart';
 import '../util/format.dart';
+import 'run_setup_sheet.dart';
 import 'step_sheet.dart';
 import 'step_style.dart';
 
 /// Edits one workout. Every change is saved immediately.
 class EditorScreen extends StatefulWidget {
-  const EditorScreen({super.key, required this.repo, required this.workout});
+  const EditorScreen(
+      {super.key,
+      required this.repo,
+      required this.settings,
+      required this.workout});
 
   final WorkoutRepository repo;
+  final AppSettings settings;
   final Workout workout;
 
   @override
@@ -212,7 +219,20 @@ class _EditorScreenState extends State<EditorScreen> {
     final est = w.estimate();
     final stepCount = w.flatten().length;
     return Scaffold(
-      appBar: AppBar(title: const Text('Edit workout')),
+      appBar: AppBar(
+        title: const Text('Edit workout'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: FilledButton.icon(
+              key: const Key('editor-start'),
+              onPressed: () => startRun(context, w, widget.settings),
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('Start'),
+            ),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
         children: [
